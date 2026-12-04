@@ -13,21 +13,22 @@ const primaryButton = `${buttonClass} bg-slate-900 text-white hover:bg-slate-700
 const fieldClass =
   "w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 
-type CatalogProps<Key extends string> = {
+type CatalogProps<Key extends string, Row extends Record<Key, string | null>> = {
   title: string;
-  rows: Record<Key, string | null>[] | null;
-  rowKey: Key;
+  rows: Row[] | null;
+  rowKey: keyof Row;
   columns: { key: Key; label: string; width?: string }[];
   searchPlaceholder: string;
   addAction: (data: FormData) => Promise<SettingsFormState>;
   addDisabled?: boolean;
   children: ReactNode;
   notice?: ReactNode;
+  rowActions?: (row: Row, onSuccess: (message: string) => void) => ReactNode;
 };
 
-export function SettingsCatalog<Key extends string>({
-  title, rows, rowKey, columns, searchPlaceholder, addAction, addDisabled, children, notice,
-}: CatalogProps<Key>) {
+export function SettingsCatalog<Key extends string, Row extends Record<Key, string | null>>({
+  title, rows, rowKey, columns, searchPlaceholder, addAction, addDisabled, children, notice, rowActions,
+}: CatalogProps<Key, Row>) {
   const router = useRouter();
   const titleId = useId();
   const subject = title.toLocaleLowerCase("vi");
@@ -114,7 +115,7 @@ export function SettingsCatalog<Key extends string>({
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className={`w-full table-fixed text-left text-sm ${columns.length > 2 ? "min-w-xl" : ""}`}>
+              <table className={`w-full table-fixed text-left text-sm ${rowActions ? "min-w-2xl" : columns.length > 2 ? "min-w-xl" : ""}`}>
                 <thead className="border-b border-gray-200">
                   <tr>
                     {columns.map(({ key, label, width }) => (
@@ -122,20 +123,22 @@ export function SettingsCatalog<Key extends string>({
                         {label}
                       </th>
                     ))}
+                    {rowActions && <th scope="col" className="w-24 px-2 py-2 text-right font-medium">Thao tác</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {visibleRows.length ? visibleRows.map((row) => (
-                    <tr key={row[rowKey]} className="align-top hover:bg-gray-50">
+                    <tr key={String(row[rowKey])} className="align-top hover:bg-gray-50">
                       {columns.map(({ key }, index) => (
                         <td key={key} className={`wrap-break-word px-2 py-3 ${index === 0 ? "font-medium" : "text-gray-600"}`}>
                           {row[key] || "—"}
                         </td>
                       ))}
+                      {rowActions && <td className="px-2 py-2">{rowActions(row, setMessage)}</td>}
                     </tr>
                   )) : (
                     <tr>
-                      <td colSpan={columns.length} className="h-32 px-2 text-center text-gray-600">
+                    <td colSpan={columns.length + (rowActions ? 1 : 0)} className="h-32 px-2 text-center text-gray-600">
                         {query ? `Không tìm thấy ${subject} phù hợp.` : `Chưa có ${subject}.`}
                       </td>
                     </tr>

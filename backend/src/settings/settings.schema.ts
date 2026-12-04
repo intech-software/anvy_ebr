@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { itemPermissionNames } from '../access-control/item-permissions';
+import { userManagementPermissionNames } from '../access-control/user-permissions';
 import { newPasswordSchema } from '../auth/change-password.schema';
 import { loginSchema } from '../auth/login.schema';
 
@@ -21,12 +23,43 @@ export const newRoleSchema = z.object({
   description: optionalText,
 });
 
-export const newUserSchema = loginSchema.extend({
-  password: newPasswordSchema,
-  name: optionalText,
-  email: optionalText.refine(
-    (email) => !email || z.email().safeParse(email).success,
-  ),
-  position: optionalText,
-  department: nameField,
-});
+export const roleItemPermissionsSchema = z
+  .object({
+    permissions: z
+      .array(z.enum(itemPermissionNames))
+      .max(itemPermissionNames.length),
+  })
+  .strict();
+
+export const roleUserPermissionsSchema = z
+  .object({
+    permissions: z
+      .array(z.enum(userManagementPermissionNames))
+      .max(userManagementPermissionNames.length),
+  })
+  .strict();
+
+export const scopedRoleAssignmentSchema = z
+  .object({
+    username: loginSchema.shape.username,
+    assigned: z.boolean(),
+  })
+  .strict();
+
+export const userProfileSchema = loginSchema
+  .pick({ username: true })
+  .extend({
+    name: optionalText,
+    email: optionalText.refine(
+      (email) => !email || z.email().safeParse(email).success,
+    ),
+    position: optionalText,
+    department: nameField,
+  })
+  .strict();
+
+export const newUserSchema = userProfileSchema
+  .extend({
+    password: newPasswordSchema,
+  })
+  .strip();

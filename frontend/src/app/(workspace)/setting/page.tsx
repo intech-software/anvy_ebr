@@ -1,12 +1,14 @@
 import { Building2, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { addDepartment, addRole, addUser } from "./actions";
-import { DepartmentFields, RoleFields, UserFields } from "./forms";
+import { addDepartment, addRole } from "./actions";
+import { DepartmentFields, RoleFields } from "./forms";
+import { RolePermissionsPanel } from "./role-permissions-panel";
 import {
   fetchSettings, settingsRolesSchema, settingsSchema, settingsUsersSchema,
   type SettingsData, type SettingsRolesData, type SettingsUsersData,
 } from "./settings-api";
 import { SettingsCatalog } from "./settings-catalog";
+import { UsersPanel } from "./users-panel";
 
 const sections = [
   { key: "users", label: "Người dùng", description: "Quản lý tài khoản người dùng.", icon: UsersRound },
@@ -96,42 +98,7 @@ function SettingsContent({
         </SettingsCatalog>
       )}
       {active === "users" && (
-        <SettingsCatalog
-          key="users"
-          title="Người dùng"
-          rows={userList?.users ?? null}
-          rowKey="username"
-          columns={[
-            { key: "username", label: "Tên đăng nhập" },
-            { key: "name", label: "Họ và tên" },
-            { key: "email", label: "Email", width: "25%" },
-            { key: "department", label: "Phòng ban" },
-            { key: "position", label: "Chức vụ" },
-          ]}
-          searchPlaceholder="Tìm theo tên, email hoặc phòng ban"
-          addAction={addUser}
-          addDisabled={!departments?.length}
-          notice={
-            <>
-              {departments === null ? (
-                <p role="alert" className="mb-3 text-sm text-red-700">
-                  Không thể tải danh sách phòng ban để tạo tài khoản.
-                </p>
-              ) : !departments.length && (
-                <p className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-                  Thêm phòng ban trước khi tạo tài khoản.
-                </p>
-              )}
-              {userList?.canReadAll === false && (
-                <p className="mb-3 text-sm text-gray-600">
-                  Bạn đang xem tài khoản của mình. Để xem toàn bộ danh sách, cần quyền users.list.
-                </p>
-              )}
-            </>
-          }
-        >
-          <UserFields departments={departments ?? []} />
-        </SettingsCatalog>
+        <UsersPanel users={userList} departments={departments} />
       )}
     </div>
   );
@@ -150,29 +117,33 @@ function RolesPanel({ data, forbidden }: { data: SettingsRolesData | undefined; 
   }
 
   return (
-    <SettingsCatalog
-      title="Vai trò"
-      rows={data?.roles.map((role) => ({
-        name: role.name,
-        description: role.description,
-        permissions: String(role.permissionCount),
-      })) ?? null}
-      rowKey="name"
-      columns={[
-        { key: "name", label: "Tên vai trò", width: "34%" },
-        { key: "description", label: "Mô tả" },
-        { key: "permissions", label: "Số quyền", width: "6rem" },
-      ]}
-      searchPlaceholder="Tìm theo tên hoặc mô tả vai trò"
-      addAction={addRole}
-      addDisabled={!data?.canCreate}
-      notice={data?.canCreate === false && (
-        <p className="mb-3 text-sm text-gray-600">
-          Cần quyền <code>roles.create</code> để thêm vai trò.
-        </p>
-      )}
-    >
-      <RoleFields />
-    </SettingsCatalog>
+    <div className="flex min-w-0 flex-col gap-3">
+      <SettingsCatalog
+        title="Vai trò"
+        rows={data?.roles.map((role) => ({
+          name: role.name,
+          description: role.description,
+          permissions: String(role.permissionCount),
+        })) ?? null}
+        rowKey="name"
+        columns={[
+          { key: "name", label: "Tên vai trò", width: "34%" },
+          { key: "description", label: "Mô tả" },
+          { key: "permissions", label: "Số quyền", width: "6rem" },
+        ]}
+        searchPlaceholder="Tìm theo tên hoặc mô tả vai trò"
+        addAction={addRole}
+        addDisabled={!data?.canCreate}
+        notice={data?.canCreate === false && (
+          <p className="mb-3 text-sm text-gray-600">
+            Cần quyền <code>roles.create</code> để thêm vai trò.
+          </p>
+        )}
+      >
+        <RoleFields />
+      </SettingsCatalog>
+      {data && <RolePermissionsPanel data={data} scope="item" />}
+      {data && <RolePermissionsPanel data={data} scope="user" />}
+    </div>
   );
 }

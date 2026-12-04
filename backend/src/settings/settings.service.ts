@@ -3,20 +3,52 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { hash } from 'bcrypt';
 import type { z } from 'zod';
-import { AccessControlService } from '../access-control/access-control.service';
-import { rolePermissions } from '../access-control/role-permissions';
+import {
+  AccessControlService,
+  getAssignedAccess,
+  userAccessSelect,
+} from '../access-control/access-control.service';
+import { isItemPermission } from '../access-control/item-permissions';
+import {
+  assignUserRolesPermission,
+  rolePermissions,
+} from '../access-control/role-permissions';
+import {
+  userManagementPermissionNames,
+  userPermissions,
+} from '../access-control/user-permissions';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type {
   departmentSchema,
   newRoleSchema,
   newUserSchema,
+  userProfileSchema,
 } from './settings.schema';
+
+const userProfileSelect = {
+  id: true,
+  username: true,
+  name: true,
+  email: true,
+  position: true,
+  department: true,
+} satisfies Prisma.UsersSelect;
+
+function canManageUser(
+  actorPermissions: Set<string>,
+  targetPermissions: Set<string>,
+) {
+  return [...targetPermissions].every((permission) =>
+    actorPermissions.has(permission),
+  );
+}
 
 @Injectable()
 export class SettingsService {
@@ -37,19 +69,30 @@ export class SettingsService {
     const access = await this.accessControl.getUserAccess(actorId);
     if (!access) throw new UnauthorizedException();
 
-    const canReadAll = access.permissions.has('users.list');
+    const canReadAll = access.permissions.has(userPermissions.list);
     const users = await this.prisma.users.findMany({
       where: canReadAll ? undefined : { id: actorId },
       orderBy: { username: 'asc' },
-      select: {
-        username: true,
-        name: true,
-        email: true,
-        position: true,
-        department: true,
-      },
+      select: { ...userProfileSelect, ...userAccessSelect },
     });
-    return { users, canReadAll };
+    return {
+      users: users.map(({ userRoles, ...profile }) => {
+        const manage = canManageUser(
+          access.permissions,
+          getAssignedAccess({ userRoles }).permissions,
+        );
+        return {
+          ...profile,
+          canUpdate: manage && access.permissions.has(userPermissions.update),
+          canDelete:
+            manage &&
+            profile.id !== actorId &&
+            access.permissions.has(userPermissions.delete),
+        };
+      }),
+      canReadAll,
+      canCreate: access.permissions.has(userPermissions.create),
+    };
   }
 
   async listRoles(actorId: number) {
@@ -65,15 +108,33 @@ export class SettingsService {
         id: true,
         name: true,
         description: true,
-        _count: { select: { rolePermissions: true } },
+        rolePermissions: { select: { permission: { select: { name: true } } } },
       },
     });
     return {
-      roles: roles.map(({ _count, ...role }) => ({
-        ...role,
-        permissionCount: _count.rolePermissions,
-      })),
+      roles: roles.map(({ rolePermissions: links, ...role }) => {
+        const names = links.map(({ permission }) => permission.name);
+        const itemPermissions = names.filter(isItemPermission);
+        const userPermissions = userManagementPermissionNames.filter(
+          (permission) => names.includes(permission),
+        );
+        return {
+          ...role,
+          permissionCount: links.length,
+          itemPermissions,
+          isItemRole: itemPermissions.length === links.length,
+          userPermissions,
+          isUserRole: userPermissions.length === links.length,
+        };
+      }),
       canCreate: access.permissions.has(rolePermissions.create),
+      canEditItemPermissions: access.permissions.has(
+        rolePermissions.assignPermissions,
+      ),
+      canAssignItemRoles: access.permissions.has(assignUserRolesPermission),
+      canManageUserPermissions: access.permissions.has(
+        userPermissions.managePermissions,
+      ),
     };
   }
 
@@ -175,5 +236,105 @@ export class SettingsService {
       }
       throw error;
     }
+  }
+
+  async updateUser(
+    actorId: number,
+    id: number,
+    input: z.infer<typeof userProfileSchema>,
+  ) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const before = await this.getManageableUser(tx, actorId, id);
+        if (
+          before.username === input.username &&
+          before.name === input.name &&
+          before.email === input.email &&
+          before.position === input.position &&
+          before.department === input.department
+        ) {
+          return { username: before.username };
+        }
+        const { department, ...profile } = input;
+        const after = await tx.users.update({
+          where: { id },
+          data: {
+            ...profile,
+            departmentObj: { connect: { name: department } },
+          },
+          select: userProfileSelect,
+        });
+        await writeAuditLog(tx, {
+          actorId,
+          entityType: 'users',
+          entityId: id,
+          entityName: after.name || after.username,
+          action: 'UPDATE',
+          oldValues: before,
+          newValues: after,
+        });
+        return { username: after.username };
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002')
+          throw new ConflictException('Username or email already exists');
+        if (error.code === 'P2025' || error.code === 'P2003') {
+          throw new BadRequestException('Department does not exist');
+        }
+      }
+      throw error;
+    }
+  }
+
+  async deleteUser(actorId: number, id: number) {
+    if (actorId === id)
+      throw new ForbiddenException('Cannot delete your own account');
+    await this.prisma.$transaction(async (tx) => {
+      const user = await this.getManageableUser(tx, actorId, id);
+      await tx.users.delete({ where: { id } });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'users',
+        entityId: id,
+        entityName: user.name || user.username,
+        action: 'DELETE',
+        oldValues: user,
+      });
+    });
+  }
+
+  private async getManageableUser(
+    tx: Prisma.TransactionClient,
+    actorId: number,
+    id: number,
+  ) {
+    if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
+      throw new NotFoundException('User not found');
+    }
+    const [locked] = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM users WHERE id = ${id} FOR UPDATE
+    `;
+    if (!locked) throw new NotFoundException('User not found');
+
+    const actor = await this.accessControl.getUserAccess(actorId, tx);
+    if (!actor) throw new UnauthorizedException();
+    if (actorId !== id && !actor.permissions.has(userPermissions.list)) {
+      throw new ForbiddenException('Cannot manage another user');
+    }
+    const target = await tx.users.findUnique({
+      where: { id },
+      select: { ...userProfileSelect, ...userAccessSelect },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    if (
+      !canManageUser(actor.permissions, getAssignedAccess(target).permissions)
+    ) {
+      throw new ForbiddenException(
+        'Cannot manage a user with higher permissions',
+      );
+    }
+    const { userRoles: _roles, ...profile } = target;
+    return profile;
   }
 }

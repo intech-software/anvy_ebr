@@ -2,19 +2,33 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Headers,
+  HttpCode,
+  Param,
+  ParseIntPipe,
   Post,
+  Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '../access-control/access-control.decorator';
-import { rolePermissions } from '../access-control/role-permissions';
+import {
+  assignUserRolesPermission,
+  rolePermissions,
+} from '../access-control/role-permissions';
+import { userPermissions } from '../access-control/user-permissions';
 import { AuthService } from '../auth/auth.service';
+import { RoleScopeSettingsService } from './role-scope-settings.service';
 import {
   departmentSchema,
   newRoleSchema,
   newUserSchema,
+  roleItemPermissionsSchema,
+  roleUserPermissionsSchema,
+  scopedRoleAssignmentSchema,
+  userProfileSchema,
 } from './settings.schema';
 import { SettingsService } from './settings.service';
 
@@ -25,6 +39,7 @@ export class SettingsController {
   constructor(
     private readonly auth: AuthService,
     private readonly settings: SettingsService,
+    private readonly scopedRoles: RoleScopeSettingsService,
   ) {}
 
   @Get()
@@ -76,6 +91,92 @@ export class SettingsController {
     return this.settings.createRole(actorId, data.data);
   }
 
+  @Put('roles/:id/item-permissions')
+  @RequirePermissions(rolePermissions.assignPermissions)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Cập nhật quyền hàng hoá của vai trò' })
+  async setItemPermissions(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const data = roleItemPermissionsSchema.safeParse(body);
+    if (!data.success)
+      throw new BadRequestException('Invalid Item permissions');
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.scopedRoles.updatePermissions(
+      actorId,
+      id,
+      'items',
+      data.data.permissions,
+    );
+  }
+
+  @Put('roles/:id/item-assignment')
+  @RequirePermissions(assignUserRolesPermission)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Gán hoặc gỡ vai trò hàng hoá theo tên đăng nhập' })
+  async setItemRoleAssignment(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const data = scopedRoleAssignmentSchema.safeParse(body);
+    if (!data.success)
+      throw new BadRequestException('Invalid Item role assignment');
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.scopedRoles.setAssignment(
+      actorId,
+      id,
+      'items',
+      data.data.username,
+      data.data.assigned,
+    );
+  }
+
+  @Put('roles/:id/user-permissions')
+  @RequirePermissions(userPermissions.managePermissions)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Cập nhật quyền người dùng của vai trò' })
+  async setUserPermissions(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const data = roleUserPermissionsSchema.safeParse(body);
+    if (!data.success)
+      throw new BadRequestException('Invalid user permissions');
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.scopedRoles.updatePermissions(
+      actorId,
+      id,
+      'users',
+      data.data.permissions,
+    );
+  }
+
+  @Put('roles/:id/user-assignment')
+  @RequirePermissions(userPermissions.managePermissions)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Gán hoặc gỡ vai trò quản lý người dùng' })
+  async setUserRoleAssignment(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const data = scopedRoleAssignmentSchema.safeParse(body);
+    if (!data.success)
+      throw new BadRequestException('Invalid user role assignment');
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.scopedRoles.setAssignment(
+      actorId,
+      id,
+      'users',
+      data.data.username,
+      data.data.assigned,
+    );
+  }
+
   @Post('departments')
   @ApiOperation({ summary: 'Thêm phòng ban' })
   @ApiBody({
@@ -99,6 +200,7 @@ export class SettingsController {
   }
 
   @Post('users')
+  @RequirePermissions(userPermissions.create)
   @ApiOperation({ summary: 'Thêm người dùng' })
   @ApiBody({
     schema: {
@@ -133,5 +235,49 @@ export class SettingsController {
     const data = newUserSchema.safeParse(body);
     if (!data.success) throw new BadRequestException('Invalid user data');
     return this.settings.createUser(actorId, data.data);
+  }
+
+  @Put('users/:id')
+  @RequirePermissions(userPermissions.update)
+  @ApiOperation({ summary: 'Cập nhật thông tin người dùng' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['username', 'department'],
+      properties: {
+        username: { type: 'string', minLength: 2, maxLength: 50 },
+        department: { type: 'string', maxLength: 191 },
+        name: { type: 'string', maxLength: 191, nullable: true },
+        email: {
+          type: 'string',
+          format: 'email',
+          maxLength: 191,
+          nullable: true,
+        },
+        position: { type: 'string', maxLength: 191, nullable: true },
+      },
+    },
+  })
+  async updateUser(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const data = userProfileSchema.safeParse(body);
+    if (!data.success) throw new BadRequestException('Invalid user profile');
+    return this.settings.updateUser(actorId, id, data.data);
+  }
+
+  @Delete('users/:id')
+  @RequirePermissions(userPermissions.delete)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Xoá người dùng' })
+  async deleteUser(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.settings.deleteUser(actorId, id);
   }
 }

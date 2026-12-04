@@ -81,10 +81,24 @@ export class ItemResponse extends ItemRequest {
   declare unit: string | null;
 }
 
+class ItemActionsResponse {
+  @ApiProperty()
+  canCreate!: boolean;
+
+  @ApiProperty()
+  canUpdate!: boolean;
+
+  @ApiProperty()
+  canDelete!: boolean;
+}
+
 export class ItemListResponse {
   @ApiProperty({ type: [ItemResponse] })
   items!: ItemResponse[];
 
   @ApiProperty()
   hasMore!: boolean;
+
+  @ApiProperty({ type: ItemActionsResponse })
+  actions!: ItemActionsResponse;
 }

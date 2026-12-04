@@ -58,7 +58,7 @@ try {
 
 ## Phân quyền
 
-Người dùng nhận quyền qua các vai trò được gán. Các bảng `roles`, `permissions`, `user_roles` và `role_permissions` lưu vai trò, quyền và các liên kết tương ứng. Migration chỉ tạo cấu trúc bảng.
+Người dùng nhận quyền qua các vai trò được gán. Các bảng `roles`, `permissions`, `user_roles` và `role_permissions` lưu vai trò, quyền và các liên kết tương ứng.
 
 Backend hỗ trợ `@RequireRoles(...)` và `@RequirePermissions(...)` trên controller hoặc handler. Người dùng phải đáp ứng tất cả yêu cầu đã khai báo ở cả hai cấp. Guard đọc quyền từ database khi xử lý yêu cầu để phản ánh thay đổi gán quyền.
 
@@ -69,6 +69,22 @@ npm.cmd run role:grant-management -- ten-dang-nhap
 ```
 
 Lệnh gán vai trò `role-manager` có hai quyền trên cho tài khoản được chỉ định.
+
+Trong **Cài đặt → Vai trò → Phân quyền hàng hoá**, chọn vai trò rồi bật các quyền `items.create`, `items.update` và `items.delete` theo nhu cầu. Vai trò chỉ có quyền hàng hoá có thể được gán hoặc gỡ bằng tên đăng nhập ngay tại đây.
+
+Để cấp quyền cấu hình và gán vai trò hàng hoá cho một tài khoản quản lý hiện có, chạy lệnh sau trong `backend/`.
+
+```powershell
+npm.cmd run role:grant-management -- ten-dang-nhap --items
+```
+
+Mục **Cài đặt → Vai trò → Phân quyền người dùng** quản lý `users.list`, `users.create`, `users.update` và `users.delete`. Quyền `users.list` mở danh sách tài khoản để thao tác với người dùng khác. Khi xoá tài khoản, các phiên và lịch sử kết nối của tài khoản bị xoá. Thao tác vẫn được ghi trong nhật ký thay đổi.
+
+Để cấp quyền cấu hình và gán vai trò quản lý người dùng cho một tài khoản hiện có, chạy trong `backend/`.
+
+```powershell
+npm.cmd run role:grant-management -- ten-dang-nhap --users
+```
 
 ## Tài liệu API
 
@@ -84,7 +100,7 @@ Tài khoản xem lịch sử của mình. Quyền `users.list` mở rộng phạ
 
 ## Cài đặt
 
-Mọi tài khoản đã đăng nhập đều có thể mở **Cài đặt** trong menu tài khoản để thêm người dùng và phòng ban.
+Mọi tài khoản đã đăng nhập có thể mở **Cài đặt** trong menu tài khoản. Các thao tác trên danh sách người dùng áp dụng quyền của tài khoản.
 
 ## Lịch sử thay đổi
 

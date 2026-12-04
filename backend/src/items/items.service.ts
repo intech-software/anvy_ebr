@@ -2,16 +2,38 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
+import { AccessControlService } from '../access-control/access-control.service';
+import { itemPermissions } from '../access-control/item-permissions';
 import { PrismaService } from '../prisma.service';
 
 export const itemPageSize = 50;
 
+function validateItemId(id: number) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
+    throw new NotFoundException('Item not found');
+  }
+}
+
 @Injectable()
 export class ItemsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accessControl: AccessControlService,
+  ) {}
+
+  async getActions(actorId: number) {
+    const access = await this.accessControl.getUserAccess(actorId);
+    if (!access) throw new UnauthorizedException();
+    return {
+      canCreate: access.permissions.has(itemPermissions.create),
+      canUpdate: access.permissions.has(itemPermissions.update),
+      canDelete: access.permissions.has(itemPermissions.delete),
+    };
+  }
 
   async list({ q, unit, page }: { q: string; unit: string; page: number }) {
     const keyword = q.replace(/[\\%_]/g, '\\$&');
@@ -37,21 +59,14 @@ export class ItemsService {
   }
 
   async get(id: number) {
-    if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
-      throw new NotFoundException('Item not found');
-    }
+    validateItemId(id);
     const item = await this.prisma.items.findUnique({ where: { id } });
     if (!item) throw new NotFoundException('Item not found');
     return item;
   }
 
   async save(actorId: number, data: Prisma.ItemsCreateInput, id?: number) {
-    if (
-      id !== undefined &&
-      (!Number.isSafeInteger(id) || id < 1 || id > 2147483647)
-    ) {
-      throw new NotFoundException('Item not found');
-    }
+    if (id !== undefined) validateItemId(id);
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (id === undefined) {
@@ -67,10 +82,7 @@ export class ItemsService {
           return item;
         }
 
-        const [previous] = await tx.$queryRaw<Items[]>`
-          SELECT id, item_code, item_name, unit FROM items WHERE id = ${id} FOR UPDATE
-        `;
-        if (!previous) throw new NotFoundException('Item not found');
+        const previous = await this.lockItem(tx, id);
         const item = await tx.items.update({ where: { id }, data });
         if (
           previous.item_code !== item.item_code ||
@@ -98,5 +110,39 @@ export class ItemsService {
       }
       throw error;
     }
+  }
+
+  async delete(actorId: number, id: number) {
+    validateItemId(id);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const item = await this.lockItem(tx, id);
+        await tx.items.delete({ where: { id } });
+        await writeAuditLog(tx, {
+          actorId,
+          entityType: 'items',
+          entityId: item.id,
+          entityName: item.item_name,
+          action: 'DELETE',
+          oldValues: item,
+        });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2025')
+          throw new NotFoundException('Item not found');
+        if (error.code === 'P2003')
+          throw new ConflictException('Item is in use');
+      }
+      throw error;
+    }
+  }
+
+  private async lockItem(tx: Prisma.TransactionClient, id: number) {
+    const [item] = await tx.$queryRaw<Items[]>`
+      SELECT id, item_code, item_name, unit FROM items WHERE id = ${id} FOR UPDATE
+    `;
+    if (!item) throw new NotFoundException('Item not found');
+    return item;
   }
 }

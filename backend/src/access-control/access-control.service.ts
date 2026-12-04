@@ -1,38 +1,45 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
+
+export const userAccessSelect = {
+  userRoles: {
+    select: {
+      role: {
+        select: {
+          name: true,
+          rolePermissions: {
+            select: { permission: { select: { name: true } } },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.UsersSelect;
+
+export function getAssignedAccess(
+  user: Prisma.UsersGetPayload<{ select: typeof userAccessSelect }>,
+) {
+  const roles = user.userRoles.map(({ role }) => role);
+  return {
+    roles: new Set(roles.map(({ name }) => name)),
+    permissions: new Set(
+      roles.flatMap(({ rolePermissions }) =>
+        rolePermissions.map(({ permission }) => permission.name),
+      ),
+    ),
+  };
+}
 
 @Injectable()
 export class AccessControlService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getUserAccess(id: number) {
-    const user = await this.prisma.users.findUnique({
+  async getUserAccess(id: number, db: Prisma.TransactionClient = this.prisma) {
+    const user = await db.users.findUnique({
       where: { id },
-      select: {
-        userRoles: {
-          select: {
-            role: {
-              select: {
-                name: true,
-                rolePermissions: {
-                  select: { permission: { select: { name: true } } },
-                },
-              },
-            },
-          },
-        },
-      },
+      select: userAccessSelect,
     });
-    if (!user) return null;
-
-    const roles = user.userRoles.map(({ role }) => role);
-    return {
-      roles: new Set(roles.map(({ name }) => name)),
-      permissions: new Set(
-        roles.flatMap(({ rolePermissions }) =>
-          rolePermissions.map(({ permission }) => permission.name),
-        ),
-      ),
-    };
+    return user ? getAssignedAccess(user) : null;
   }
 }

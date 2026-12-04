@@ -1,18 +1,43 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
-import { rolePermissions } from '../src/access-control/role-permissions';
+import {
+  assignUserRolesPermission,
+  rolePermissions,
+} from '../src/access-control/role-permissions';
+import { userPermissions } from '../src/access-control/user-permissions';
 import { loginSchema } from '../src/auth/login.schema';
 
 async function grantRoleManagement() {
   const args = process.argv.slice(2);
   const username = loginSchema.shape.username.safeParse(args[0]);
-  if (args.length !== 1 || !username.success) {
-    throw new Error('Provide the username of an existing account');
+  const manageItems = args[1] === '--items';
+  const manageUsers = args[1] === '--users';
+  if (
+    !username.success ||
+    (args.length !== 1 && !(args.length === 2 && (manageItems || manageUsers)))
+  ) {
+    throw new Error(
+      'Provide the username of an existing account, optionally followed by --items or --users',
+    );
   }
 
   const prisma = new PrismaClient();
-  const permissionNames: string[] = Object.values(rolePermissions);
-  const managedRole = 'role-manager';
+  const permissionNames: string[] = [
+    rolePermissions.list,
+    rolePermissions.create,
+  ];
+  const managedRole = manageItems
+    ? 'item-permission-manager'
+    : manageUsers
+      ? 'user-permission-manager'
+      : 'role-manager';
+  if (manageItems) {
+    permissionNames.push(
+      rolePermissions.assignPermissions,
+      assignUserRolesPermission,
+    );
+  }
+  if (manageUsers) permissionNames.push(userPermissions.managePermissions);
   try {
     await prisma.$transaction(async (tx) => {
       const user = await tx.users.findUnique({
@@ -23,7 +48,14 @@ async function grantRoleManagement() {
 
       const role = await tx.roles.upsert({
         where: { name: managedRole },
-        create: { name: managedRole, description: 'Quản lý danh mục vai trò' },
+        create: {
+          name: managedRole,
+          description: manageItems
+            ? 'Quản lý phân quyền hàng hoá'
+            : manageUsers
+              ? 'Quản lý phân quyền người dùng'
+              : 'Quản lý danh mục vai trò',
+        },
         update: {},
         select: {
           id: true,
@@ -41,7 +73,7 @@ async function grantRoleManagement() {
         (role._count.userRoles > 0 && current.length !== permissionNames.length)
       ) {
         throw new Error(
-          'The existing role-manager role has different permissions',
+          `The existing ${managedRole} role has different permissions`,
         );
       }
 

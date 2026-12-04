@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Headers,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -18,6 +20,8 @@ import {
   ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -27,6 +31,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { z } from 'zod';
+import { RequirePermissions } from '../access-control/access-control.decorator';
+import { itemPermissions } from '../access-control/item-permissions';
 import { AuthService } from '../auth/auth.service';
 import {
   ItemListResponse,
@@ -93,10 +99,18 @@ export class ItemsController {
   })
   @ApiOkResponse({ type: ItemListResponse })
   @ApiBadRequestResponse({ description: 'Tham số danh sách không hợp lệ.' })
-  list(@Query() query: unknown) {
+  async list(
+    @Query() query: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
     const filters = filtersSchema.safeParse(query);
     if (!filters.success) throw new BadRequestException('Invalid item filters');
-    return this.items.list(filters.data);
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const [result, actions] = await Promise.all([
+      this.items.list(filters.data),
+      this.items.getActions(actorId),
+    ]);
+    return { ...result, actions };
   }
 
   @Get(':id')
@@ -111,12 +125,14 @@ export class ItemsController {
   }
 
   @Post()
+  @RequirePermissions(itemPermissions.create)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Thêm hàng hoá' })
   @ApiBody({ type: ItemRequest })
   @ApiCreatedResponse({ type: ItemResponse })
   @ApiBadRequestResponse({ description: 'Dữ liệu hàng hoá không hợp lệ.' })
   @ApiConflictResponse({ description: 'Mã hàng đã tồn tại.' })
+  @ApiForbiddenResponse({ description: 'Cần quyền items.create.' })
   async create(
     @Body() body: unknown,
     @Headers('authorization') authorization?: string,
@@ -130,6 +146,7 @@ export class ItemsController {
   }
 
   @Patch(':id')
+  @RequirePermissions(itemPermissions.update)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Cập nhật hàng hoá' })
   @ApiParam({ name: 'id', schema: { type: 'integer', minimum: 1 } })
@@ -140,6 +157,7 @@ export class ItemsController {
   })
   @ApiNotFoundResponse({ description: 'Không tìm thấy hàng hoá.' })
   @ApiConflictResponse({ description: 'Mã hàng đã tồn tại.' })
+  @ApiForbiddenResponse({ description: 'Cần quyền items.update.' })
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: unknown,
@@ -152,5 +170,21 @@ export class ItemsController {
       item.data,
       id,
     );
+  }
+
+  @Delete(':id')
+  @RequirePermissions(itemPermissions.delete)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Xoá hàng hoá' })
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({ description: 'Cần quyền items.delete.' })
+  @ApiNotFoundResponse({ description: 'Không tìm thấy hàng hoá.' })
+  @ApiConflictResponse({ description: 'Hàng hoá đang được sử dụng.' })
+  async delete(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.items.delete(actorId, id);
   }
 }

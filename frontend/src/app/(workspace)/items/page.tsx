@@ -2,6 +2,7 @@ import { ChevronRight, X } from "lucide-react";
 import Link from "next/link";
 import { fetchItems, itemListSchema, itemSchema } from "@/lib/items";
 import { AddItemDialog } from "./add-item-dialog";
+import { DeleteItemDialog } from "./delete-item-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
 import { ItemDetailLayout } from "./item-detail-layout";
 
@@ -42,6 +43,7 @@ export default async function ItemsPage({
     itemResponse?.ok ? await itemResponse.json().catch(() => null) : null,
   ).data;
   const closeHref = href();
+  const actions = list.data?.actions;
 
   const listPane = (
     <div className="min-w-0">
@@ -50,7 +52,9 @@ export default async function ItemsPage({
           <ChevronRight aria-hidden="true" size={16} />
           Danh mục hàng hoá
         </h1>
-        <AddItemDialog key={creating ? "new" : "list"} initialOpen={creating} closeHref={closeHref} />
+        {actions?.canCreate && (
+          <AddItemDialog key={creating ? "new" : "list"} initialOpen={creating} closeHref={closeHref} />
+        )}
       </div>
 
       {!list.success ? (
@@ -121,9 +125,19 @@ export default async function ItemsPage({
                   key={selected.id}
                   item={selected}
                   open={editing}
+                  disabled={!actions?.canUpdate}
                   editHref={href({ id: selected.id, view: "edit" })}
                   detailHref={href({ id: selected.id })}
                   listPage={page}
+                />
+              )}
+              {selected && (
+                <DeleteItemDialog
+                  key={`delete-${selected.id}`}
+                  id={selected.id}
+                  name={selected.item_name}
+                  listPage={page}
+                  disabled={!actions?.canDelete}
                 />
               )}
               <Link
@@ -139,7 +153,7 @@ export default async function ItemsPage({
 
           {selected ? (
             <article className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
-              <h2 className="border-b border-gray-300 pb-4 text-center text-2xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-4xl">
+              <h2 className="border-b border-gray-300 pb-3 text-center text-xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-2xl">
                 {selected.item_code} - {selected.item_name}
               </h2>
               <dl className="space-y-4 py-4">
@@ -147,7 +161,6 @@ export default async function ItemsPage({
                   ["Mã hàng hóa", selected.item_code],
                   ["Tên hàng hóa", selected.item_name],
                   ["Đơn vị tính", selected.unit ?? "—"],
-                  ["ID", selected.id],
                 ] as const).map(([label, value]) => (
                   <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
                     <dt className="font-semibold wrap-anywhere text-gray-600">{label}</dt>

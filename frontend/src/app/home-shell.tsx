@@ -133,11 +133,6 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
             </Dropdown.Trigger>
             <Dropdown.Portal>
               <Dropdown.Content align="end" sideOffset={8} className={dropdownPanel}>
-                <Dropdown.Label className="flex flex-col px-3 py-2">
-                  <span className="font-bold">{displayName}</span>
-                  <span className="text-xs text-gray-600">{subtitle}</span>
-                </Dropdown.Label>
-                <Dropdown.Separator className="my-1 h-px bg-gray-100" />
                 <Dropdown.Item asChild>
                   <Link
                     href="/setting"
