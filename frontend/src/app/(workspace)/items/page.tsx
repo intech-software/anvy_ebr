@@ -52,9 +52,12 @@ export default async function ItemsPage({
           <ChevronRight aria-hidden="true" size={16} />
           Danh mục hàng hoá
         </h1>
-        {actions?.canCreate && (
-          <AddItemDialog key={creating ? "new" : "list"} initialOpen={creating} closeHref={closeHref} />
-        )}
+        <AddItemDialog
+          key={creating ? "new" : "list"}
+          initialOpen={creating}
+          closeHref={closeHref}
+          disabled={!actions?.canCreate}
+        />
       </div>
 
       {!list.success ? (
