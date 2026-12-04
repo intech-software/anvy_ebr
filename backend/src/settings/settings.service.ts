@@ -1,18 +1,29 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { hash } from 'bcrypt';
 import type { z } from 'zod';
+import { AccessControlService } from '../access-control/access-control.service';
+import { rolePermissions } from '../access-control/role-permissions';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
-import type { departmentSchema, newUserSchema } from './settings.schema';
+import type {
+  departmentSchema,
+  newRoleSchema,
+  newUserSchema,
+} from './settings.schema';
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accessControl: AccessControlService,
+  ) {}
 
   async getSettings() {
     const departments = await this.prisma.departments.findMany({
@@ -20,6 +31,78 @@ export class SettingsService {
       select: { name: true, description: true },
     });
     return { departments };
+  }
+
+  async listUsers(actorId: number) {
+    const access = await this.accessControl.getUserAccess(actorId);
+    if (!access) throw new UnauthorizedException();
+
+    const canReadAll = access.permissions.has('users.list');
+    const users = await this.prisma.users.findMany({
+      where: canReadAll ? undefined : { id: actorId },
+      orderBy: { username: 'asc' },
+      select: {
+        username: true,
+        name: true,
+        email: true,
+        position: true,
+        department: true,
+      },
+    });
+    return { users, canReadAll };
+  }
+
+  async listRoles(actorId: number) {
+    const access = await this.accessControl.getUserAccess(actorId);
+    if (!access) throw new UnauthorizedException();
+    if (!access.permissions.has(rolePermissions.list)) {
+      throw new ForbiddenException();
+    }
+
+    const roles = await this.prisma.roles.findMany({
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        _count: { select: { rolePermissions: true } },
+      },
+    });
+    return {
+      roles: roles.map(({ _count, ...role }) => ({
+        ...role,
+        permissionCount: _count.rolePermissions,
+      })),
+      canCreate: access.permissions.has(rolePermissions.create),
+    };
+  }
+
+  async createRole(actorId: number, data: z.infer<typeof newRoleSchema>) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const role = await tx.roles.create({
+          data,
+          select: { id: true, name: true, description: true },
+        });
+        await writeAuditLog(tx, {
+          actorId,
+          entityType: 'roles',
+          entityId: role.id,
+          entityName: role.name,
+          action: 'CREATE',
+          newValues: role,
+        });
+        return role;
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Role name already exists');
+      }
+      throw error;
+    }
   }
 
   async createDepartment(

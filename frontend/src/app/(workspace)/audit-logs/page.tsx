@@ -1,12 +1,9 @@
-import type { Metadata } from "next";
 import { ChevronLeft, ChevronRight, RotateCcw, Search } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchBackend, sessionCookie } from "@/lib/auth";
-
-export const metadata: Metadata = { title: "Lịch sử thay đổi | Anvy EBR" };
 
 const actions = { CREATE: "Tạo", UPDATE: "Cập nhật", DELETE: "Xóa" } as const;
 const resultSchema = z.object({

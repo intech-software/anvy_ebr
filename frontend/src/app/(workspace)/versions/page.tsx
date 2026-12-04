@@ -1,9 +1,4 @@
-import type { Metadata } from "next";
 import { version } from "../../../../package.json";
-
-export const metadata: Metadata = {
-  title: "Quản lý phiên bản | Anvy EBR",
-};
 
 const details = [
   ["Tên ứng dụng", "Hồ sơ lô điện tử Anvy (Anvy EBR)"],

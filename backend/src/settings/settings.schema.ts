@@ -16,6 +16,11 @@ export const departmentSchema = z.object({
   description: optionalText,
 });
 
+export const newRoleSchema = z.object({
+  name: nameField,
+  description: optionalText,
+});
+
 export const newUserSchema = loginSchema.extend({
   password: newPasswordSchema,
   name: optionalText,

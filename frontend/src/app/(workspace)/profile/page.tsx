@@ -1,12 +1,7 @@
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { AvatarForm } from "./avatar-form";
 import { ChangePasswordForm } from "./change-password-form";
-
-export const metadata: Metadata = {
-  title: "Hồ sơ cá nhân | Anvy EBR",
-};
 
 export default async function ProfilePage() {
   const user = await getSessionUser();

@@ -1,11 +1,6 @@
-import type { Metadata } from "next";
 import Image from "next/image";
 import { version } from "../../../package.json";
 import { AboutBackButton } from "./back-button";
-
-export const metadata: Metadata = {
-  title: "About | Anvy EBR",
-};
 
 function aboutUrl(value?: string) {
   if (!value) return null;

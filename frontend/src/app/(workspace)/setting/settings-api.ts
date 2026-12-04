@@ -9,7 +9,32 @@ export const settingsSchema = z.object({
 
 export type SettingsData = z.infer<typeof settingsSchema>;
 
-export async function fetchSettings(path: "" | "/users" | "/departments" = "", body?: Record<string, unknown>) {
+export const settingsUsersSchema = z.object({
+  users: z.array(z.object({
+    username: z.string(),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+    department: z.string(),
+    position: z.string().nullable(),
+  })),
+  canReadAll: z.boolean(),
+});
+
+export type SettingsUsersData = z.infer<typeof settingsUsersSchema>;
+
+export const settingsRolesSchema = z.object({
+  roles: z.array(z.object({
+    id: z.number().int().positive(),
+    name: z.string(),
+    description: z.string().nullable(),
+    permissionCount: z.number().int().nonnegative(),
+  })),
+  canCreate: z.boolean(),
+});
+
+export type SettingsRolesData = z.infer<typeof settingsRolesSchema>;
+
+export async function fetchSettings(path: "" | "/users" | "/departments" | "/roles" = "", body?: Record<string, unknown>) {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) redirect("/login");
 

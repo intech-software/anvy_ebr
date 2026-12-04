@@ -1,11 +1,4 @@
-"use client";
-
-import { useActionState } from "react";
-import { addDepartment, addUser, type SettingsFormState } from "./actions";
-
-const initialState: SettingsFormState = { status: "idle", message: "" };
-const input = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
-const button = "rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50";
+const input = "w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const userFields = [
   { name: "username", label: "Tên đăng nhập", type: "text", required: true, min: 2, max: 50 },
   { name: "name", label: "Họ và tên", type: "text", max: 191 },
@@ -13,23 +6,24 @@ const userFields = [
   { name: "position", label: "Chức vụ", type: "text", max: 191 },
 ];
 
-function FormMessage({ state }: { state: SettingsFormState }) {
-  if (state.status === "idle") return null;
+export function RoleFields() {
   return (
-    <p
-      role={state.status === "error" ? "alert" : "status"}
-      className={state.status === "error" ? "text-sm text-red-700" : "text-sm text-green-700"}
-    >
-      {state.message}
-    </p>
+    <>
+      <div>
+        <label htmlFor="role-name" className="mb-1 block text-sm font-medium">Tên vai trò</label>
+        <input id="role-name" name="name" placeholder="user, admin, dev" required maxLength={191} className={input} />
+      </div>
+      <div>
+        <label htmlFor="role-description" className="mb-1 block text-sm font-medium">Mô tả</label>
+        <textarea id="role-description" name="description" rows={3} maxLength={191} className={input} />
+      </div>
+    </>
   );
 }
 
-export function DepartmentForm() {
-  const [state, submit, pending] = useActionState(addDepartment, initialState);
-
+export function DepartmentFields() {
   return (
-    <form action={submit} className="max-w-xl space-y-4">
+    <>
       <div>
         <label htmlFor="department-name" className="mb-1 block text-sm font-medium">Tên phòng ban</label>
         <input id="department-name" name="name" required maxLength={191} className={input} />
@@ -38,19 +32,13 @@ export function DepartmentForm() {
         <label htmlFor="department-description" className="mb-1 block text-sm font-medium">Mô tả</label>
         <textarea id="department-description" name="description" rows={3} maxLength={191} className={input} />
       </div>
-      <FormMessage state={state} />
-      <button type="submit" disabled={pending} className={button}>
-        {pending ? "Đang lưu…" : "Thêm phòng ban"}
-      </button>
-    </form>
+    </>
   );
 }
 
-export function UserForm({ departments }: { departments: { name: string }[] }) {
-  const [state, submit, pending] = useActionState(addUser, initialState);
-
+export function UserFields({ departments }: { departments: { name: string }[] }) {
   return (
-    <form action={submit} className="space-y-4">
+    <>
       <div className="grid gap-4 sm:grid-cols-2">
         {userFields.map((field) => (
           <div key={field.name}>
@@ -92,10 +80,6 @@ export function UserForm({ departments }: { departments: { name: string }[] }) {
       <p id="new-user-password-rules" className="text-sm text-gray-600">
         Mật khẩu từ 8 đến 50 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.
       </p>
-      <FormMessage state={state} />
-      <button type="submit" disabled={pending || !departments.length} className={button}>
-        {pending ? "Đang lưu…" : "Thêm người dùng"}
-      </button>
-    </form>
+    </>
   );
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import type { Item } from "@/lib/items";
 import { saveItem } from "./actions";
@@ -11,13 +10,13 @@ const cancelClass =
   "rounded-md border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-60";
 
 type ItemFormProps =
-  | { item: Item; cancelHref: string; onCancel?: never; onCreated?: never }
-  | { item?: never; cancelHref?: never; onCancel: () => void; onCreated: () => void };
+  | { item: Item; listPage: number; onCancel: () => void; onCreated?: never }
+  | { item?: never; listPage?: never; onCancel: () => void; onCreated: () => void };
 
-export function ItemForm({ item, cancelHref, onCancel, onCreated }: ItemFormProps) {
+export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps) {
   const formId = useId();
   const [error, submit, pending] = useActionState(async (_previous: string, data: FormData) => {
-    const error = await saveItem(item?.id ?? null, data);
+    const error = await saveItem(item?.id ?? null, data, listPage);
     if (!error) onCreated?.();
     return error;
   }, "");
@@ -26,7 +25,7 @@ export function ItemForm({ item, cancelHref, onCancel, onCreated }: ItemFormProp
   const [unit, setUnit] = useState(item?.unit ?? "");
 
   return (
-    <form action={submit} className={`max-w-2xl space-y-4 ${item ? "py-4" : ""}`}>
+    <form action={submit} className="space-y-4">
       <div>
         <label htmlFor={`${formId}-code`} className="mb-1 block text-sm font-medium">Mã hàng</label>
         <input
@@ -65,12 +64,10 @@ export function ItemForm({ item, cancelHref, onCancel, onCreated }: ItemFormProp
         />
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <div className={`flex flex-wrap gap-2 ${item ? "" : "justify-end"}`}>
-        {onCancel && (
-          <button type="button" disabled={pending} onClick={onCancel} className={cancelClass}>
-            Hủy
-          </button>
-        )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={pending} onClick={onCancel} className={cancelClass}>
+          Hủy
+        </button>
         <button
           type="submit"
           disabled={pending}
@@ -78,7 +75,6 @@ export function ItemForm({ item, cancelHref, onCancel, onCreated }: ItemFormProp
         >
           {pending ? "Đang lưu…" : item ? "Lưu hàng hoá" : "Lưu"}
         </button>
-        {cancelHref && <Link href={cancelHref} className={cancelClass}>Huỷ</Link>}
       </div>
     </form>
   );

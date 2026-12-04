@@ -122,17 +122,19 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
               className="flex shrink-0 items-center gap-2 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
               <span className="hidden max-w-52 flex-col items-end text-right md:flex">
-                <span className="max-w-full truncate text-sm font-semibold text-gray-900">
+                <span className="max-w-full truncate text-base leading-5 font-bold text-gray-900">
                   {displayName}
                 </span>
-                <span className="max-w-full truncate text-xs text-gray-600">{subtitle}</span>
+                <span className="max-w-full truncate text-xs leading-4 text-gray-500">
+                  {subtitle}
+                </span>
               </span>
               <UserAvatar user={user} className="size-9 text-sm" />
             </Dropdown.Trigger>
             <Dropdown.Portal>
               <Dropdown.Content align="end" sideOffset={8} className={dropdownPanel}>
                 <Dropdown.Label className="flex flex-col px-3 py-2">
-                  <span className="font-semibold">{displayName}</span>
+                  <span className="font-bold">{displayName}</span>
                   <span className="text-xs text-gray-600">{subtitle}</span>
                 </Dropdown.Label>
                 <Dropdown.Separator className="my-1 h-px bg-gray-100" />

@@ -62,6 +62,14 @@ Người dùng nhận quyền qua các vai trò được gán. Các bảng `role
 
 Backend hỗ trợ `@RequireRoles(...)` và `@RequirePermissions(...)` trên controller hoặc handler. Người dùng phải đáp ứng tất cả yêu cầu đã khai báo ở cả hai cấp. Guard đọc quyền từ database khi xử lý yêu cầu để phản ánh thay đổi gán quyền.
 
+Mục **Cài đặt → Vai trò** dùng quyền `roles.list` để xem danh sách và `roles.create` để thêm vai trò. Vai trò mới bắt đầu với 0 quyền. Để cấp quyền quản lý danh mục cho một tài khoản hiện có, chạy lệnh sau trong `backend/` bằng cấu hình cơ sở dữ liệu của môi trường cần cấp quyền.
+
+```powershell
+npm.cmd run role:grant-management -- ten-dang-nhap
+```
+
+Lệnh gán vai trò `role-manager` có hai quyền trên cho tài khoản được chỉ định.
+
 ## Tài liệu API
 
 Swagger UI chạy tại `http://localhost:3000/api-docs`. Bản OpenAPI có tại `/api-docs-json` và `/api-docs-yaml`. Đăng nhập qua `POST /auth/login` rồi nhập `accessToken` vào nút **Authorize** để thử các API yêu cầu xác thực.

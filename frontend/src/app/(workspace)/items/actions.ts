@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { fetchItems, itemSchema } from "@/lib/items";
 
-export async function saveItem(id: number | null, formData: FormData) {
+export async function saveItem(id: number | null, formData: FormData, listPage = 1) {
   const response = await fetchItems(id === null ? "" : `/${id}`, {
     method: id === null ? "POST" : "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -26,5 +26,9 @@ export async function saveItem(id: number | null, formData: FormData) {
     refresh();
     return "";
   }
-  redirect(`/items?item=${result.data.id}`);
+  const query = new URLSearchParams({ item: String(result.data.id) });
+  if (Number.isInteger(listPage) && listPage > 1 && listPage <= 42_949_672) {
+    query.set("page", String(listPage));
+  }
+  redirect(`/items?${query}`);
 }
