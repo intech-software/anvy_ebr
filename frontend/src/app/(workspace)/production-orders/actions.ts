@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { fetchItems, itemListSchema } from "@/lib/items";
 import { fetchProductionOrders, productionOrdersHref, productionOrderSchema, type OrderProductPage } from "@/lib/production-orders";
@@ -42,4 +43,27 @@ export async function deleteProductionOrder(id: number, listPage: number) {
     return "Không thể xoá lệnh sản xuất. Vui lòng thử lại.";
   }
   redirect(productionOrdersHref(listPage));
+}
+
+export async function addProductionOrderMaterial(id: number, data: FormData) {
+  if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) return "Lệnh sản xuất không hợp lệ.";
+  const actual = data.get("actual_issued_quantity");
+  const response = await fetchProductionOrders(`/${id}/materials`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      material_name: data.get("material_name"),
+      batch_number: data.get("batch_number"),
+      planned_quantity: data.get("planned_quantity"),
+      actual_issued_quantity: typeof actual === "string" ? actual.trim() || null : actual,
+      unit: data.get("unit"),
+      expiry_date: data.get("expiry_date") || null,
+      notes: data.get("notes"),
+    }),
+  });
+  if (response?.status === 400) return "Vui lòng kiểm tra tên nguyên liệu, đơn vị và các số lượng. Số lượng có tối đa 6 chữ số thập phân.";
+  if (response?.status === 404) return "Lệnh sản xuất này không còn tồn tại.";
+  if (!response?.ok) return "Không thể thêm nguyên liệu. Vui lòng thử lại.";
+  refresh();
+  return "";
 }

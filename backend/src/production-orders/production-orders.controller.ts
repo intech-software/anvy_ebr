@@ -61,6 +61,29 @@ const orderSchema = z.object({
   expiry_date: optionalDate,
 });
 
+const materialQuantity = z
+  .string()
+  .trim()
+  .regex(/^\d{1,12}(?:[.,]\d{1,6})?$/)
+  .transform((quantity) => new Prisma.Decimal(quantity.replace(',', '.')));
+const materialSchema = z.object({
+  material_name: z.string().trim().min(1).max(191),
+  batch_number: z
+    .string()
+    .trim()
+    .max(191)
+    .transform((value) => value || null),
+  planned_quantity: materialQuantity,
+  actual_issued_quantity: materialQuantity.nullable(),
+  unit: z.string().trim().min(1).max(191),
+  expiry_date: optionalDate,
+  notes: z
+    .string()
+    .trim()
+    .max(4000)
+    .transform((value) => value || null),
+});
+
 function parseOrderId(value: string) {
   const id = idSchema.safeParse(Number(value));
   if (!id.success) throw new BadRequestException('Invalid production order ID');
@@ -107,6 +130,31 @@ export class ProductionOrdersController {
   ) {
     await this.auth.getSessionUser(authorization);
     return this.orders.get(parseOrderId(id));
+  }
+
+  @Get(':id/materials')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Xem nguyên liệu trong phiếu cân' })
+  async listMaterials(
+    @Param('id') id: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.auth.getSessionUser(authorization);
+    return this.orders.listMaterials(parseOrderId(id));
+  }
+
+  @Post(':id/materials')
+  @ApiOperation({ summary: 'Thêm nguyên liệu vào phiếu cân' })
+  async createMaterial(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const material = materialSchema.safeParse(body);
+    if (!material.success)
+      throw new BadRequestException('Invalid production order material');
+    return this.orders.createMaterial(actorId, parseOrderId(id), material.data);
   }
 
   @Post()

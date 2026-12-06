@@ -6,7 +6,12 @@ export async function writeAuditLog(
   change: {
     actorId: number;
     entityType:
-      'items' | 'users' | 'departments' | 'roles' | 'production_orders';
+      | 'items'
+      | 'users'
+      | 'departments'
+      | 'roles'
+      | 'production_orders'
+      | 'production_order_materials';
     entityId: number | string;
     entityName?: string | null;
     action: AuditAction;

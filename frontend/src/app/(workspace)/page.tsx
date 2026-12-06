@@ -1,15 +1,17 @@
-import { ChevronRight, Upload, X } from "lucide-react";
+import { ChevronRight, FileText, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { Button } from "@/components/ui/button";
 import {
   fetchProductionOrders,
   productionOrderListSchema,
+  productionOrderMaterialsSchema,
   productionOrderSchema,
   productionOrdersHref,
   type ProductionOrder,
 } from "@/lib/production-orders";
 import { searchOrderProducts } from "./production-orders/actions";
+import { MaterialDialog } from "./production-orders/material-dialog";
 import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
 
 const groupDateFormatter = new Intl.DateTimeFormat("vi-VN", {
@@ -56,14 +58,17 @@ export default async function Home({
   const selectedId = Number.isInteger(rawId) && rawId > 0 && rawId <= 2_147_483_647 ? rawId : undefined;
   const creating = view === "new";
   const editing = view === "edit" && selectedId !== undefined;
-  const [response, detailResponse, products] = await Promise.all([
+  const viewingMaterials = view === "materials" && selectedId !== undefined;
+  const [response, detailResponse, products, materialsResponse] = await Promise.all([
     fetchProductionOrders(`?page=${page}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating || editing ? searchOrderProducts("", 1) : null,
+    viewingMaterials ? fetchProductionOrders(`/${selectedId}/materials`) : null,
   ]);
   const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
   const data = result.data;
   const selected = productionOrderSchema.safeParse(detailResponse?.ok ? await detailResponse.json().catch(() => null) : null).data;
+  const materials = productionOrderMaterialsSchema.safeParse(materialsResponse?.ok ? await materialsResponse.json().catch(() => null) : null).data;
   const listHref = productionOrdersHref(page);
   const detailHref = productionOrdersHref(page, selectedId);
 
@@ -125,40 +130,46 @@ export default async function Home({
     <section className="m-2 h-[calc(100%_-_1rem)] overflow-hidden rounded-lg bg-white shadow-md">
       <DetailLayout list={<div className="h-full overflow-auto">{listing}</div>}>
         <section aria-label="Chi tiết lệnh sản xuất" className="h-full min-w-0 overflow-auto p-4">
-          <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
-            <nav aria-label="Đường dẫn chi tiết lệnh sản xuất" className="flex min-w-0 items-center gap-2 text-sm">
-              <Link href={listHref} className="min-w-0 truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-blue-600">
-                Danh sách lô
-              </Link>
-              <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-gray-500" />
-              <span aria-current="page" className="min-w-0 truncate text-gray-600" title={selected?.batch_number}>
-                {selected?.batch_number ?? "Chi tiết"}
-              </span>
-            </nav>
-            <div className="flex shrink-0 items-center gap-2">
-              {selected && (
-                <>
-                  <OrderDialog
-                    key={selected.id}
-                    order={selected}
-                    listPage={page}
-                    initialProducts={products}
-                    open={editing}
-                    openHref={productionOrdersHref(page, selected.id, "edit")}
-                    closeHref={detailHref}
-                  />
-                  <DeleteOrderDialog key={`delete-${selected.id}`} order={selected} listPage={page} />
-                </>
+          {selected && viewingMaterials ? (
+            <OrderMaterials key={selected.id} order={selected} materials={materials} closeHref={detailHref} />
+          ) : (
+            <>
+              <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
+                <nav aria-label="Đường dẫn chi tiết lệnh sản xuất" className="flex min-w-0 items-center gap-2 text-sm">
+                  <Link href={listHref} className="min-w-0 truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-blue-600">
+                    Danh sách lô
+                  </Link>
+                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-gray-500" />
+                  <span aria-current="page" className="min-w-0 truncate text-gray-600" title={selected?.batch_number}>
+                    {selected?.batch_number ?? "Chi tiết"}
+                  </span>
+                </nav>
+                <div className="flex shrink-0 items-center gap-2">
+                  {selected && (
+                    <>
+                      <OrderDialog
+                        key={selected.id}
+                        order={selected}
+                        listPage={page}
+                        initialProducts={products}
+                        open={editing}
+                        openHref={productionOrdersHref(page, selected.id, "edit")}
+                        closeHref={detailHref}
+                      />
+                      <DeleteOrderDialog key={`delete-${selected.id}`} order={selected} listPage={page} />
+                    </>
+                  )}
+                  <Link href={listHref} aria-label="Đóng chi tiết" title="Đóng chi tiết" className="grid size-9 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+                    <X aria-hidden="true" size={20} />
+                  </Link>
+                </div>
+              </header>
+              {selected ? <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} /> : (
+                <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+                  {detailResponse?.status === 404 ? "Lệnh sản xuất này không còn tồn tại." : "Không thể tải chi tiết lệnh sản xuất."}
+                </p>
               )}
-              <Link href={listHref} aria-label="Đóng chi tiết" title="Đóng chi tiết" className="grid size-9 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
-                <X aria-hidden="true" size={20} />
-              </Link>
-            </div>
-          </header>
-          {selected ? <OrderDetail order={selected} /> : (
-            <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
-              {detailResponse?.status === 404 ? "Lệnh sản xuất này không còn tồn tại." : "Không thể tải chi tiết lệnh sản xuất."}
-            </p>
+            </>
           )}
         </section>
       </DetailLayout>
@@ -222,7 +233,7 @@ function GroupedOrderList({
   );
 }
 
-function OrderDetail({ order }: { order: ProductionOrder }) {
+function OrderDetail({ order, materialsHref }: { order: ProductionOrder; materialsHref: string }) {
   const fields = [
     ["Mã sản phẩm", <ProductLink key="product" item={order.item} />],
     ["Mã lệnh", order.order_code ?? "—"],
@@ -236,8 +247,16 @@ function OrderDetail({ order }: { order: ProductionOrder }) {
   return (
     <article className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
       <h2 className="border-b border-gray-300 pb-3 text-center text-xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-2xl">
-        {order.batch_number} - {order.item.item_name}
+        {order.item.item_name} - {order.batch_number}
       </h2>
+      <div className="flex flex-wrap items-start gap-2 py-3">
+        <Link href={materialsHref} className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+          <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white">
+            <FileText aria-hidden="true" className="size-5" />
+          </span>
+          Chụp ảnh cân
+        </Link>
+      </div>
       <dl className="space-y-4 py-4 text-sm">
         {fields.map(([label, value]) => (
           <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
@@ -246,6 +265,60 @@ function OrderDetail({ order }: { order: ProductionOrder }) {
           </div>
         ))}
       </dl>
+    </article>
+  );
+}
+
+function OrderMaterials({ order, materials, closeHref }: {
+  order: ProductionOrder;
+  materials: ReturnType<typeof productionOrderMaterialsSchema.parse> | undefined;
+  closeHref: string;
+}) {
+  const cellClass = "px-3 py-2 align-top";
+  return (
+    <article aria-labelledby="weighing-sheet-title" className="mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
+      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-gray-200 pb-4">
+        <div className="min-w-0">
+          <h2 id="weighing-sheet-title" className="text-2xl font-bold text-blue-600 sm:text-3xl">Phiếu cân</h2>
+          <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <MaterialDialog orderId={order.id} />
+          <Link href={closeHref} aria-label="Đóng phiếu cân" title="Đóng phiếu cân" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+            <X aria-hidden="true" size={16} />
+          </Link>
+        </div>
+      </header>
+      {!materials?.length ? (
+        <p role={materials ? undefined : "alert"} className="mt-4 rounded-sm border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-600">
+          {materials ? "Chưa có nguyên liệu trong phiếu cân." : "Không thể tải nguyên liệu trong phiếu cân."}
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table aria-label="Nguyên liệu trong phiếu cân" className="w-full min-w-[720px] text-left text-sm">
+            <thead className="bg-gray-50">
+              <tr>
+                {["Tên nguyên liệu", "Số lô", "Số lượng định mức", "Số lượng thực xuất", "Đơn vị", "Hạn sử dụng", "Ghi chú"].map((label) => (
+                  <th key={label} scope="col" className={cellClass}>{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {materials.map((material) => (
+                <tr key={material.id} className="border-b border-gray-200">
+                  <td className={`${cellClass} wrap-anywhere`}>{material.material_name}</td>
+                  <td className={`${cellClass} wrap-anywhere`}>{material.batch_number ?? "—"}</td>
+                  <td className={`${cellClass} text-right tabular-nums`}>{formatBatchSize(material.planned_quantity)}</td>
+                  <td className={`${cellClass} text-right tabular-nums`}>{material.actual_issued_quantity === null ? "—" : formatBatchSize(material.actual_issued_quantity)}</td>
+                  <td className={`${cellClass} wrap-anywhere`}>{material.unit}</td>
+                  <td className={`${cellClass} whitespace-nowrap`}><OrderDate value={material.expiry_date} /></td>
+                  <td className={`${cellClass} whitespace-pre-wrap wrap-anywhere`}>{material.notes ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </article>
   );
 }

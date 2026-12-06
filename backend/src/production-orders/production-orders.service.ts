@@ -5,7 +5,11 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { ItemType, Prisma } from '@prisma/client';
+import {
+  ItemType,
+  Prisma,
+  type ProductionOrderMaterials,
+} from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 
@@ -48,6 +52,15 @@ interface OrderInput {
 
 function dateOnly(value: Date | null) {
   return value?.toISOString().slice(0, 10) ?? null;
+}
+
+function serializeMaterial(material: ProductionOrderMaterials) {
+  return {
+    ...material,
+    planned_quantity: material.planned_quantity.toFixed(),
+    actual_issued_quantity: material.actual_issued_quantity?.toFixed() ?? null,
+    expiry_date: dateOnly(material.expiry_date),
+  };
 }
 
 function validateDates(productionDate: Date | null, expiryDate: Date | null) {
@@ -108,6 +121,42 @@ export class ProductionOrdersService {
     });
     if (!order) throw new NotFoundException('Production order not found');
     return serializeOrder(order);
+  }
+
+  async listMaterials(id: number) {
+    const order = await this.prisma.productionOrders.findUnique({
+      where: { id },
+      select: { materials: { orderBy: { id: 'asc' } } },
+    });
+    if (!order) throw new NotFoundException('Production order not found');
+    return order.materials.map(serializeMaterial);
+  }
+
+  async createMaterial(
+    actorId: number,
+    id: number,
+    data: Omit<
+      Prisma.ProductionOrderMaterialsUncheckedCreateInput,
+      'id' | 'production_order_id'
+    >,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, id);
+      const material = serializeMaterial(
+        await tx.productionOrderMaterials.create({
+          data: { ...data, production_order_id: id },
+        }),
+      );
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'production_order_materials',
+        entityId: material.id,
+        entityName: material.material_name,
+        action: 'CREATE',
+        newValues: material,
+      });
+      return material;
+    });
   }
 
   async save(actorId: number, data: OrderInput, id?: number) {

@@ -31,11 +31,23 @@ export const productionOrderListSchema = z.object({
   hasMore: z.boolean(),
 });
 
+const materialQuantity = z.string().regex(/^\d+(?:\.\d{1,6})?$/);
+export const productionOrderMaterialsSchema = z.array(z.object({
+  id: z.number().int().positive(),
+  material_name: z.string(),
+  batch_number: z.string().nullable(),
+  planned_quantity: materialQuantity,
+  actual_issued_quantity: materialQuantity.nullable(),
+  unit: z.string(),
+  expiry_date: z.iso.date().nullable(),
+  notes: z.string().nullable(),
+}));
+
 export type ProductionOrder = z.infer<typeof productionOrderSchema>;
 export type OrderProduct = z.infer<typeof productSchema>;
 export type OrderProductPage = { items: OrderProduct[]; hasMore: boolean };
 
-export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit") {
+export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit" | "materials") {
   const query = new URLSearchParams();
   if (page > 1) query.set("page", String(page));
   if (id !== undefined) query.set("order", String(id));
@@ -43,7 +55,7 @@ export function productionOrdersHref(page: number, id?: number, view?: "new" | "
   return query.size ? `/?${query}` : "/";
 }
 
-export async function fetchProductionOrders(path: "" | `?${string}` | `/${number}`, init?: RequestInit) {
+export async function fetchProductionOrders(path: "" | `?${string}` | `/${number}` | `/${number}/materials`, init?: RequestInit) {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) redirect("/login");
   const headers = new Headers(init?.headers);
