@@ -1,6 +1,7 @@
 import { ChevronRight, Download, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
+import { hygieneChecksPath, hygieneChecksSchema } from "@/lib/hygiene-checks";
 import {
   fetchProductionOrders,
   productionOrderListSchema,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/production-orders";
 import { searchOrderProducts } from "./production-orders/actions";
 import { MaterialDialog } from "./production-orders/material-dialog";
+import { HygieneCheckDialog, InlineHygieneChecks } from "./production-orders/hygiene-checks";
 import { formatBatchSize, MaterialsTable, OrderDate } from "./production-orders/materials-table";
 import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
 import { OrderImportDialog } from "./production-orders/order-import-dialog";
@@ -45,16 +47,18 @@ export default async function Home({
   const creating = view === "new";
   const editing = view === "edit" && selectedId !== undefined;
   const viewingMaterials = view === "materials" && selectedId !== undefined;
-  const [response, detailResponse, products, materialsResponse] = await Promise.all([
+  const [response, detailResponse, products, materialsResponse, hygieneResponse] = await Promise.all([
     fetchProductionOrders(`?page=${page}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating || editing ? searchOrderProducts("", 1) : null,
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}/materials`),
+    selectedId === undefined || viewingMaterials ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
   ]);
   const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
   const data = result.data;
   const selected = productionOrderSchema.safeParse(detailResponse?.ok ? await detailResponse.json().catch(() => null) : null).data;
   const materials = productionOrderMaterialsSchema.safeParse(materialsResponse?.ok ? await materialsResponse.json().catch(() => null) : null).data;
+  const hygieneChecks = hygieneChecksSchema.safeParse(hygieneResponse?.ok ? await hygieneResponse.json().catch(() => null) : null).data;
   const listHref = productionOrdersHref(page);
   const detailHref = productionOrdersHref(page, selectedId);
 
@@ -153,6 +157,7 @@ export default async function Home({
               {selected ? (
                 <>
                   <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} />
+                  <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} />
                   <OrderMaterials key={selected.id} order={selected} materials={materials} />
                 </>
               ) : (
@@ -247,6 +252,7 @@ function OrderDetail({ order, materialsHref }: { order: ProductionOrder; materia
           </span>
           Chụp ảnh cân
         </Link>
+        <HygieneCheckDialog orderId={order.id} />
       </div>
       <dl className="space-y-4 py-4 text-sm">
         {fields.map(([label, value]) => (

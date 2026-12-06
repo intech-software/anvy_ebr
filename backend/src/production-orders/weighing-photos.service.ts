@@ -5,11 +5,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import sharp from 'sharp';
 import { PrismaService } from '../prisma.service';
 
-export const maxWeighingPhotos = 20;
-export const maxWeighingPhotoBytes = 20 * 1024 * 1024;
+import { normalizeProductionPhotos } from './production-photo-upload';
+
 const photoSummary = {
   id: true,
   weighing_id: true,
@@ -45,15 +44,8 @@ export class WeighingPhotosService {
     photographerId: number,
     files: Express.Multer.File[],
   ) {
-    if (
-      !files.length ||
-      files.length > maxWeighingPhotos ||
-      files.some((file) => !file.size || file.size > maxWeighingPhotoBytes)
-    ) {
-      throw new BadRequestException(
-        'Chọn tối đa 20 ảnh, mỗi ảnh không vượt quá 20 MB.',
-      );
-    }
+    if (!files.length)
+      throw new BadRequestException('Hãy chọn ít nhất một ảnh cân.');
     const material = await this.prisma.productionOrderMaterials.findUnique({
       where: { id: materialId, production_order_id: orderId },
       select: { id: true },
@@ -63,32 +55,7 @@ export class WeighingPhotosService {
         'Không tìm thấy nguyên liệu trong lệnh sản xuất.',
       );
 
-    const photos: Buffer[] = [];
-    for (const file of files) {
-      try {
-        const image = sharp(file.path, { limitInputPixels: 50_000_000 });
-        const { format } = await image.metadata();
-        if (format !== 'jpeg' && format !== 'png' && format !== 'webp') {
-          throw new Error('Unsupported photo format');
-        }
-        photos.push(
-          await image
-            .rotate()
-            .resize({
-              width: 2048,
-              height: 2048,
-              fit: 'inside',
-              withoutEnlargement: true,
-            })
-            .webp({ quality: 88 })
-            .toBuffer(),
-        );
-      } catch {
-        throw new BadRequestException(
-          'Ảnh phải là tệp JPG, PNG hoặc WebP hợp lệ.',
-        );
-      }
-    }
+    const photos = await normalizeProductionPhotos(files);
 
     const createdAt = new Date();
     return this.prisma.$transaction(
@@ -122,7 +89,7 @@ export class WeighingPhotosService {
                 photographer_id: photographerId,
                 photographer_name:
                   photographer.name?.trim() || photographer.username,
-                photo_data: new Uint8Array(photo),
+                photo_data: photo,
               },
               select: photoSummary,
             }),

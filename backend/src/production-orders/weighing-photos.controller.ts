@@ -1,15 +1,10 @@
-import { rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import {
   BadRequestException,
   Body,
-  CanActivate,
   Controller,
-  ExecutionContext,
   Get,
   Header,
   Headers,
-  Injectable,
   Param,
   Post,
   StreamableFile,
@@ -19,26 +14,16 @@ import {
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import { idSchema } from './production-order-input.schema';
 import {
-  maxWeighingPhotoBytes,
-  maxWeighingPhotos,
-  WeighingPhotosService,
-} from './weighing-photos.service';
-
-@Injectable()
-export class WeighingPhotoUploadGuard implements CanActivate {
-  constructor(private readonly auth: AuthService) {}
-
-  async canActivate(context: ExecutionContext) {
-    const request = context.switchToHttp().getRequest<Request>();
-    await this.auth.getSessionUser(request.headers.authorization);
-    return true;
-  }
-}
+  maxProductionPhotos,
+  productionPhotoUpload,
+  ProductionPhotoUploadGuard,
+  removeProductionPhotoUploads,
+} from './production-photo-upload';
+import { WeighingPhotosService } from './weighing-photos.service';
 
 function parseId(value: string) {
   const id = idSchema.safeParse(Number(value));
@@ -68,7 +53,7 @@ export class WeighingPhotosController {
   }
 
   @Post()
-  @UseGuards(WeighingPhotoUploadGuard)
+  @UseGuards(ProductionPhotoUploadGuard)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -81,15 +66,7 @@ export class WeighingPhotosController {
     },
   })
   @UseInterceptors(
-    FilesInterceptor('photos', maxWeighingPhotos, {
-      dest: tmpdir(),
-      limits: {
-        fileSize: maxWeighingPhotoBytes + 1,
-        files: maxWeighingPhotos,
-        fields: 1,
-        fieldSize: 64,
-      },
-    }),
+    FilesInterceptor('photos', maxProductionPhotos, productionPhotoUpload(1)),
   )
   async add(
     @Param('orderId') orderId: string,
@@ -111,9 +88,7 @@ export class WeighingPhotosController {
         files ?? [],
       );
     } finally {
-      await Promise.allSettled(
-        (files ?? []).map(({ path }) => rm(path, { force: true })),
-      );
+      await removeProductionPhotoUploads(files ?? []);
     }
   }
 

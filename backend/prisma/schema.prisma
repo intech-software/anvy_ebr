@@ -49,6 +49,7 @@ model Users {
   connectionLogins ConnectionLogins[]
   productionOrders ProductionOrders[]
   weighingPhotos ProductionOrderWeighingPhotos[]
+  hygieneChecks ProductionOrderHygieneChecks[]
 
   @@index([department], map: "users_department_fkey")
   @@map("users")
@@ -101,6 +102,7 @@ model ProductionOrders {
   item            Items     @relation(fields: [item_id], references: [id], onDelete: Restrict)
   creator         Users?    @relation(fields: [creator_id], references: [id], onDelete: SetNull)
   materials       ProductionOrderMaterials[]
+  hygieneChecks   ProductionOrderHygieneChecks[]
 
   @@index([item_id])
   @@index([creator_id])
@@ -136,6 +138,50 @@ model ProductionOrderWeighingPhotos {
   @@index([material_id, created_at, id])
   @@index([photographer_id])
   @@map("production_order_weighing_photos")
+}
+
+enum HygieneCleaningType {
+  START_BATCH
+  START_SHIFT
+  END_BATCH
+  END_SHIFT
+}
+
+enum HygieneStatus {
+  CLEAN
+  NOT_CLEAN
+}
+
+model ProductionOrderHygieneChecks {
+  id                  Int                                @id @default(autoincrement())
+  production_order_id Int
+  submission_id       String                             @db.Char(36)
+  object_name         String                             @db.VarChar(191)
+  cleaning_type       HygieneCleaningType
+  status              HygieneStatus
+  checker_id          Int?
+  checker_name        String                             @db.VarChar(191)
+  created_at          DateTime                           @default(now())
+  updated_at          DateTime                           @default(now()) @updatedAt
+  productionOrder     ProductionOrders                   @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
+  checker             Users?                             @relation(fields: [checker_id], references: [id], onDelete: SetNull)
+  photos              ProductionOrderHygieneCheckPhotos[]
+
+  @@unique([production_order_id, submission_id], map: "hygiene_checks_order_submission_key")
+  @@index([production_order_id, created_at, id], map: "hygiene_checks_order_created_at_idx")
+  @@index([checker_id], map: "hygiene_checks_checker_idx")
+  @@map("production_order_hygiene_checks")
+}
+
+model ProductionOrderHygieneCheckPhotos {
+  id               Int                          @id @default(autoincrement())
+  hygiene_check_id Int
+  upload_id        String                       @db.Char(36)
+  photo_data       Bytes                        @db.MediumBlob
+  hygieneCheck     ProductionOrderHygieneChecks @relation(fields: [hygiene_check_id], references: [id], onDelete: Cascade)
+
+  @@index([hygiene_check_id, upload_id], map: "hygiene_check_photos_check_upload_idx")
+  @@map("production_order_hygiene_check_photos")
 }
 
 model Roles {

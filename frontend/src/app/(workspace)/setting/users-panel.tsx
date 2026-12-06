@@ -52,11 +52,6 @@ export function UsersPanel({ users, departments }: { users?: SettingsUsersData; 
               Thêm phòng ban trước khi tạo tài khoản.
             </p>
           )}
-          {users?.canReadAll === false && (
-            <p className="mb-3 text-sm text-gray-600">
-              Bạn đang xem tài khoản của mình. Cần quyền <code>users.list</code> để xem toàn bộ danh sách.
-            </p>
-          )}
         </>
       }
     >
