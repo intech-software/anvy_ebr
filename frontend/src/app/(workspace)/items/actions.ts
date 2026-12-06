@@ -4,13 +4,13 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { fetchItems, itemSchema } from "@/lib/items";
 
-export async function saveItem(id: number | null, formData: FormData, listPage = 1) {
+export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
   const response = await fetchItems(id === null ? "" : `/${id}`, {
     method: id === null ? "POST" : "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       item_code: formData.get("item_code"),
-      item_name: formData.get("item_name"),
+      item_name: originalName ?? formData.get("item_name"),
       item_type: formData.get("item_type") || null,
       unit: formData.get("unit"),
       packaging_spec: formData.get("packaging_spec"),
@@ -20,7 +20,7 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
 
   if (response?.status === 400) return "Vui lòng kiểm tra thông tin hàng hoá.";
   if (response?.status === 404) return "Hàng hoá này không còn tồn tại.";
-  if (response?.status === 409) return "Mã hàng đã tồn tại.";
+  if (response?.status === 409) return "Mã hàng đã tồn tại với loại hàng hoá này.";
   if (!response?.ok) return "Không thể lưu hàng hoá. Vui lòng thử lại.";
 
   const result = itemSchema.safeParse(await response.json().catch(() => null));

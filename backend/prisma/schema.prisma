@@ -65,17 +65,19 @@ model Departments {
 enum ItemType {
   BTP
   TP
+  UNCLASSIFIED
 }
 
 model Items {
-  id             Int       @id @default(autoincrement())
-  item_code      String    @unique
-  item_name      String    @db.Text
-  item_type      ItemType?
+  id             Int      @id @default(autoincrement())
+  item_code      String
+  item_name      String   @db.Text
+  item_type      ItemType @default(UNCLASSIFIED)
   unit           String?
-  packaging_spec String?   @db.VarChar(191)
-  carton_size    String?   @db.VarChar(191)
+  packaging_spec String?  @db.VarChar(191)
+  carton_size    String?  @db.VarChar(191)
 
+  @@unique([item_code, item_type])
   @@map("items")
 }
 

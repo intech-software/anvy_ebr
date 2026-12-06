@@ -8,6 +8,7 @@ const inputClass =
   "w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const cancelClass =
   "rounded-md border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-60";
+const unitOptions = ["Hộp", "Lọ", "Viên", "Gói", "Ống"];
 const cartonSizes = [
   "535 x 340 x 160 mm",
   "457 x 325 x 309 mm",
@@ -23,15 +24,18 @@ type ItemFormProps =
 
 export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps) {
   const formId = useId();
+  const initialName = item?.item_name.replace(/\r\n?|\n/g, " ") ?? "";
   const [error, submit, pending] = useActionState(async (_previous: string, data: FormData) => {
-    const error = await saveItem(item?.id ?? null, data, listPage);
+    const originalName = data.get("item_name") === initialName ? item?.item_name : undefined;
+    const error = await saveItem(item?.id ?? null, data, listPage, originalName);
     if (!error) onCreated?.();
     return error;
   }, "");
   const [code, setCode] = useState(item?.item_code ?? "");
-  const [name, setName] = useState(item?.item_name ?? "");
+  const [name, setName] = useState(initialName);
   const [itemType, setItemType] = useState<string>(item?.item_type ?? "");
-  const [unit, setUnit] = useState(item?.unit ?? "");
+  const savedUnit = item?.unit ?? "";
+  const [unit, setUnit] = useState(savedUnit);
   const [packagingSpec, setPackagingSpec] = useState(item?.packaging_spec ?? "");
   const savedCartonSize = item?.carton_size ?? "";
   const normalizedCartonSize = savedCartonSize.trim().replace(/\s+/g, " ");
@@ -55,14 +59,14 @@ export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps)
       </div>
       <div>
         <label htmlFor={`${formId}-name`} className="mb-1 block text-sm font-medium">Tên hàng</label>
-        <textarea
+        <input
           id={`${formId}-name`}
+          type="text"
           className={inputClass}
           name="item_name"
           value={name}
           onChange={(event) => setName(event.target.value)}
           maxLength={1000}
-          rows={3}
           required
         />
       </div>
@@ -82,14 +86,19 @@ export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps)
       </div>
       <div>
         <label htmlFor={`${formId}-unit`} className="mb-1 block text-sm font-medium">Đơn vị tính</label>
-        <input
+        <select
           id={`${formId}-unit`}
-          className={inputClass}
+          className={`${inputClass} bg-white`}
           name="unit"
           value={unit}
           onChange={(event) => setUnit(event.target.value)}
-          maxLength={191}
-        />
+        >
+          <option value="">Chọn đơn vị tính</option>
+          {unitOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+          {savedUnit && !unitOptions.includes(savedUnit) && (
+            <option value={savedUnit}>{savedUnit}</option>
+          )}
+        </select>
       </div>
       <div>
         <label htmlFor={`${formId}-packaging`} className="mb-1 block text-sm font-medium">Quy cách đóng gói</label>

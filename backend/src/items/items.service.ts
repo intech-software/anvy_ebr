@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, type Items } from '@prisma/client';
+import { ItemType, Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 
@@ -13,6 +13,13 @@ function validateItemId(id: number) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
     throw new NotFoundException('Item not found');
   }
+}
+
+function serializeItem(item: Items) {
+  return {
+    ...item,
+    item_type: item.item_type === ItemType.UNCLASSIFIED ? null : item.item_type,
+  };
 }
 
 @Injectable()
@@ -32,12 +39,12 @@ export class ItemsService {
           : undefined,
         unit: unitFilter ? { contains: unitFilter } : undefined,
       },
-      orderBy: { item_code: 'asc' },
+      orderBy: [{ item_code: 'asc' }, { id: 'asc' }],
       skip: (page - 1) * itemPageSize,
       take: itemPageSize + 1,
     });
     return {
-      items: items.slice(0, itemPageSize),
+      items: items.slice(0, itemPageSize).map(serializeItem),
       hasMore: items.length > itemPageSize,
     };
   }
@@ -46,7 +53,7 @@ export class ItemsService {
     validateItemId(id);
     const item = await this.prisma.items.findUnique({ where: { id } });
     if (!item) throw new NotFoundException('Item not found');
-    return item;
+    return serializeItem(item);
   }
 
   async save(actorId: number, data: Prisma.ItemsCreateInput, id?: number) {
@@ -54,7 +61,7 @@ export class ItemsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (id === undefined) {
-          const item = await tx.items.create({ data });
+          const item = serializeItem(await tx.items.create({ data }));
           await writeAuditLog(tx, {
             actorId,
             entityType: 'items',
@@ -66,8 +73,10 @@ export class ItemsService {
           return item;
         }
 
-        const previous = await this.lockItem(tx, id);
-        const item = await tx.items.update({ where: { id }, data });
+        const previous = serializeItem(await this.lockItem(tx, id));
+        const item = serializeItem(
+          await tx.items.update({ where: { id }, data }),
+        );
         if (
           previous.item_code !== item.item_code ||
           previous.item_name !== item.item_name ||
@@ -91,7 +100,9 @@ export class ItemsService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002')
-          throw new ConflictException('Item code already exists');
+          throw new ConflictException(
+            'Item code already exists for this item type',
+          );
         if (error.code === 'P2025')
           throw new NotFoundException('Item not found');
       }
@@ -111,7 +122,7 @@ export class ItemsService {
           entityId: item.id,
           entityName: item.item_name,
           action: 'DELETE',
-          oldValues: item,
+          oldValues: serializeItem(item),
         });
       });
     } catch (error) {

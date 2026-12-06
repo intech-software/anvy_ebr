@@ -74,7 +74,9 @@ export default async function ItemsPage({
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-gray-900">{item.item_name}</p>
-                      <p className="mt-1 truncate text-sm text-gray-600">{item.item_code}</p>
+                      <p className="mt-1 truncate text-sm text-gray-600">
+                        {item.item_code} · {item.item_type ?? "Chưa phân loại"}
+                      </p>
                     </div>
                     <span className="max-w-1/3 shrink-0 truncate text-sm text-gray-700">
                       {item.unit ?? "—"}

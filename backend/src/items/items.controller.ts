@@ -62,7 +62,11 @@ const optionalItemText = z
 const itemSchema = z.object({
   item_code: z.string().trim().min(1).max(191),
   item_name: z.string().trim().min(1).max(1000),
-  item_type: z.enum(ItemType).nullable().optional(),
+  item_type: z
+    .enum([ItemType.BTP, ItemType.TP])
+    .nullable()
+    .transform((value) => value ?? ItemType.UNCLASSIFIED)
+    .optional(),
   unit: optionalItemText.transform((unit) => unit ?? null),
   packaging_spec: optionalItemText,
   carton_size: optionalItemText,
@@ -130,7 +134,9 @@ export class ItemsController {
   @ApiBody({ type: ItemRequest })
   @ApiCreatedResponse({ type: ItemResponse })
   @ApiBadRequestResponse({ description: 'Dữ liệu hàng hoá không hợp lệ.' })
-  @ApiConflictResponse({ description: 'Mã hàng đã tồn tại.' })
+  @ApiConflictResponse({
+    description: 'Mã hàng đã tồn tại với loại hàng hoá này.',
+  })
   async create(
     @Body() body: unknown,
     @Headers('authorization') authorization?: string,
@@ -153,7 +159,9 @@ export class ItemsController {
     description: 'ID hoặc dữ liệu hàng hoá không hợp lệ.',
   })
   @ApiNotFoundResponse({ description: 'Không tìm thấy hàng hoá.' })
-  @ApiConflictResponse({ description: 'Mã hàng đã tồn tại.' })
+  @ApiConflictResponse({
+    description: 'Mã hàng đã tồn tại với loại hàng hoá này.',
+  })
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: unknown,

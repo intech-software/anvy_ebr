@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Bell, Boxes, ClipboardList, History, Info, LogOut, PackageCheck, Search, Settings, Unplug, User } from "lucide-react";
+import { Bell, Boxes, ClipboardList, History, Info, LogOut, Search, Settings, Unplug, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,8 +13,7 @@ import { version } from "../../package.json";
 import { logout } from "./home-actions";
 
 const sections = [
-  { name: "Danh sách bán thành phẩm", icon: Boxes, href: "/" },
-  { name: "Danh sách thành phẩm", icon: PackageCheck },
+  { name: "Danh sách lô", icon: Boxes, href: "/" },
   { name: "Danh mục hàng hoá", icon: ClipboardList, href: "/items" },
   { name: "Lịch sử kết nối", icon: Unplug, href: "/connection-history" },
   { name: "Lịch sử thay đổi", icon: History, href: "/audit-logs" },
@@ -181,34 +180,18 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
             <ul>
               {visibleSections.map(({ name, icon: Icon, href }) => {
                 const row = `flex min-h-9 w-full items-center gap-2 border-b border-gray-200 px-3 py-2 text-left text-sm ${desktopOpen ? "" : "md:justify-center md:px-0"}`;
-                const content = (
-                  <>
-                    <Icon aria-hidden="true" className="size-5 shrink-0" />
-                    <span className={desktopOpen ? undefined : "md:sr-only"}>{name}</span>
-                  </>
-                );
                 return (
                   <li key={name}>
-                    {href ? (
-                      <Link
-                        href={href}
-                        aria-current={pathname === href ? "page" : undefined}
-                        title={name}
-                        onClick={() => setMobileOpen(false)}
-                        className={`${row} text-gray-800 hover:bg-blue-50 ${pathname === href ? "bg-blue-100" : ""}`}
-                      >
-                        {content}
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled
-                        title={name}
-                        className={`${row} text-gray-500`}
-                      >
-                        {content}
-                      </button>
-                    )}
+                    <Link
+                      href={href}
+                      aria-current={pathname === href ? "page" : undefined}
+                      title={name}
+                      onClick={() => setMobileOpen(false)}
+                      className={`${row} text-gray-800 hover:bg-blue-50 ${pathname === href ? "bg-blue-100" : ""}`}
+                    >
+                      <Icon aria-hidden="true" className="size-5 shrink-0" />
+                      <span className={desktopOpen ? undefined : "md:sr-only"}>{name}</span>
+                    </Link>
                   </li>
                 );
               })}

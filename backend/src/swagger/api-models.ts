@@ -63,15 +63,15 @@ export class ItemRequest {
   @ApiProperty({
     minLength: 1,
     maxLength: 191,
-    description: 'Mã hàng duy nhất.',
+    description: 'Mã hàng duy nhất trong từng loại hàng hoá.',
   })
   item_code!: string;
 
   @ApiProperty({ minLength: 1, maxLength: 1000 })
   item_name!: string;
 
-  @ApiPropertyOptional({ enum: ItemType, nullable: true })
-  item_type?: ItemType | null;
+  @ApiPropertyOptional({ enum: [ItemType.BTP, ItemType.TP], nullable: true })
+  item_type?: Exclude<ItemType, 'UNCLASSIFIED'> | null;
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 191 })
   unit?: string | null;
@@ -87,8 +87,8 @@ export class ItemResponse extends ItemRequest {
   @ApiProperty({ minimum: 1, type: 'integer' })
   id!: number;
 
-  @ApiProperty({ enum: ItemType, nullable: true })
-  declare item_type: ItemType | null;
+  @ApiProperty({ enum: [ItemType.BTP, ItemType.TP], nullable: true })
+  declare item_type: Exclude<ItemType, 'UNCLASSIFIED'> | null;
 
   @ApiProperty({ type: String, nullable: true, maxLength: 191, required: true })
   declare unit: string | null;

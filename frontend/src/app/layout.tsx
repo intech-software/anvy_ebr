@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Hồ sơ lô",
+  title: "HỒ SƠ LÔ",
   icons: {
     icon: { url: "/brand/favicon-anvy.png", type: "image/png", sizes: "32x32" },
   },
