@@ -1,4 +1,4 @@
-import { ChevronRight, FileText, X } from "lucide-react";
+import { ChevronRight, Download, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import {
@@ -130,6 +130,9 @@ export default async function Home({
                 <div className="flex shrink-0 items-center gap-2">
                   {selected && (
                     <>
+                      <a href={`/api/production-orders/${selected.id}/weighing-report`} download aria-label="Xuất PDF ảnh cân" title="Xuất PDF ảnh cân" className="grid size-8 shrink-0 place-items-center rounded-md border border-gray-200 bg-white text-slate-900 shadow-xs hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+                        <Download aria-hidden="true" className="size-3.5" />
+                      </a>
                       <OrderDialog
                         key={selected.id}
                         order={selected}

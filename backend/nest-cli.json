@@ -4,6 +4,6 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": ["swagger/assets/**/*"]
+    "assets": ["swagger/assets/**/*", "production-orders/assets/**/*"]
   }
 }

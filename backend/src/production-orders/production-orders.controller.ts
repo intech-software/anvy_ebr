@@ -11,6 +11,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -20,6 +21,7 @@ import {
   ApiBody,
   ApiConsumes,
   ApiOperation,
+  ApiProduces,
   ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -41,6 +43,7 @@ import {
   ProductionOrdersService,
   productionOrderPageSize,
 } from './production-orders.service';
+import { WeighingReportService } from './weighing-report.service';
 
 const pageSchema = z.coerce
   .number()
@@ -69,6 +72,7 @@ export class ProductionOrdersController {
     private readonly auth: AuthService,
     private readonly orders: ProductionOrdersService,
     private readonly importToken: ProductionOrderImportToken,
+    private readonly weighingReport: WeighingReportService,
   ) {}
 
   @Get()
@@ -95,6 +99,28 @@ export class ProductionOrdersController {
   ) {
     await this.auth.getSessionUser(authorization);
     return this.orders.get(parseOrderId(id));
+  }
+
+  @Get(':id/weighing-report.pdf')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @ApiOperation({
+    summary: 'Xuất thông tin lô và ảnh cân nguyên liệu dưới dạng PDF',
+  })
+  @ApiProduces('application/pdf')
+  async exportWeighingReport(
+    @Param('id') id: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.auth.getSessionUser(authorization);
+    const { stream, size, filename } = await this.weighingReport.export(
+      parseOrderId(id),
+    );
+    return new StreamableFile(stream, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${filename}"`,
+      length: size,
+    });
   }
 
   @Get(':id/materials')

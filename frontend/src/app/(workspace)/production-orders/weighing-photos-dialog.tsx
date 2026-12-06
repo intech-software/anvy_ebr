@@ -18,9 +18,10 @@ type Material = { id: number; material_name: string; batch_number: string | null
 type QueuedPhoto = { file: File; url: string };
 
 export function WeighingPhotosDialog({ orderId, material, morePhotos }: { orderId: number; material: Material; morePhotos?: number }) {
+  const [open, setOpen] = useState(false);
   const galleryOnly = morePhotos !== undefined;
   return (
-    <Dialog.Root>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
         {galleryOnly ? (
           <Button type="button" aria-label={`Xem tất cả ảnh của ${material.material_name}`} className={`h-9 px-2 text-xs ${secondaryButton}`}>+{morePhotos}</Button>
@@ -33,19 +34,18 @@ export function WeighingPhotosDialog({ orderId, material, morePhotos }: { orderI
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
-        <WeighingPhotosForm key={material.id} orderId={orderId} material={material} galleryOnly={galleryOnly} />
+        <WeighingPhotosForm key={material.id} orderId={orderId} material={material} galleryOnly={galleryOnly} onSaved={() => setOpen(false)} />
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function WeighingPhotosForm({ orderId, material, galleryOnly }: { orderId: number; material: Material; galleryOnly: boolean }) {
+function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { orderId: number; material: Material; galleryOnly: boolean; onSaved: () => void }) {
   const router = useRouter();
   const [queued, setQueued] = useState<QueuedPhoto[]>([]);
   const queue = useRef<QueuedPhoto[]>([]);
   const weighingId = useRef<string | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
   const [startingCamera, setStartingCamera] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -69,7 +69,6 @@ function WeighingPhotosForm({ orderId, material, galleryOnly }: { orderId: numbe
     queue.current = [...queue.current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))];
     weighingId.current = null;
     setQueued(queue.current);
-    setNotice("");
   }
 
   function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
@@ -149,7 +148,6 @@ function WeighingPhotosForm({ orderId, material, galleryOnly }: { orderId: numbe
     queue.current.forEach(({ file }) => data.append("photos", file));
     stopCamera();
     setError("");
-    setNotice("");
     startTransition(async () => {
       try {
         const result = await saveWeighingPhotos(orderId, materialId, data);
@@ -157,11 +155,7 @@ function WeighingPhotosForm({ orderId, material, galleryOnly }: { orderId: numbe
           setError(result.error);
           return;
         }
-        queue.current.forEach(({ url }) => URL.revokeObjectURL(url));
-        queue.current = [];
-        weighingId.current = null;
-        setQueued([]);
-        setNotice(`Đã lưu ${result.photos.length} ảnh cho lần cân này.`);
+        onSaved();
         router.refresh();
       } catch {
         setError("Không thể lưu ảnh cân. Vui lòng thử lại.");
@@ -214,7 +208,6 @@ function WeighingPhotosForm({ orderId, material, galleryOnly }: { orderId: numbe
           </ul>
         )}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
         <div className="flex justify-end gap-2">
           <Dialog.Close asChild><Button type="button" disabled={pending} className={secondaryButton}>Đóng</Button></Dialog.Close>
           <Button type="submit" disabled={pending || startingCamera || capturing || !queued.length}>{pending ? "Đang lưu…" : `Lưu ảnh${queued.length ? ` (${queued.length})` : ""}`}</Button>

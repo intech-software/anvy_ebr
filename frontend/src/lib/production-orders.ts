@@ -74,7 +74,7 @@ export function productionOrdersHref(page: number, id?: number, view?: "new" | "
   return query.size ? `/?${query}` : "/";
 }
 
-type ProductionOrderPath = "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/materials` | `/${number}/materials/${number}/photos` | `/${number}/materials/${number}/photos/${number}`;
+type ProductionOrderPath = "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/weighing-report.pdf` | `/${number}/materials` | `/${number}/materials/${number}/photos` | `/${number}/materials/${number}/photos/${number}`;
 
 export async function fetchProductionOrders(path: ProductionOrderPath, init?: RequestInit) {
   const token = (await cookies()).get(sessionCookie)?.value;

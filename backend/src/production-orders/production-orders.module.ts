@@ -8,6 +8,7 @@ import {
   WeighingPhotoUploadGuard,
 } from './weighing-photos.controller';
 import { WeighingPhotosService } from './weighing-photos.service';
+import { WeighingReportService } from './weighing-report.service';
 
 @Module({
   imports: [AuthModule],
@@ -16,6 +17,7 @@ import { WeighingPhotosService } from './weighing-photos.service';
     ProductionOrdersService,
     ProductionOrderImportToken,
     WeighingPhotosService,
+    WeighingReportService,
     WeighingPhotoUploadGuard,
   ],
 })
