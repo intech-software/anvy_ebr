@@ -165,6 +165,7 @@ export default async function ItemsPage({
                   ["Đơn vị tính", selected.unit ?? "—"],
                   ["Quy cách đóng gói", selected.packaging_spec ?? "—"],
                   ["Cỡ thùng carton", selected.carton_size ?? "—"],
+                  ["Hạn dùng", selected.shelf_life_months === null ? "—" : `${selected.shelf_life_months} tháng`],
                 ] as const).map(([label, value]) => (
                   <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
                     <dt className="font-semibold wrap-anywhere text-gray-600">{label}</dt>

@@ -95,7 +95,8 @@ export class ItemsService {
           previous.item_type !== item.item_type ||
           previous.unit !== item.unit ||
           previous.packaging_spec !== item.packaging_spec ||
-          previous.carton_size !== item.carton_size
+          previous.carton_size !== item.carton_size ||
+          previous.shelf_life_months !== item.shelf_life_months
         ) {
           await writeAuditLog(tx, {
             actorId,
@@ -150,7 +151,7 @@ export class ItemsService {
 
   private async lockItem(tx: Prisma.TransactionClient, id: number) {
     const [item] = await tx.$queryRaw<Items[]>`
-      SELECT id, item_code, item_name, item_type, unit, packaging_spec, carton_size
+      SELECT id, item_code, item_name, item_type, unit, packaging_spec, carton_size, shelf_life_months
       FROM items WHERE id = ${id} FOR UPDATE
     `;
     if (!item) throw new NotFoundException('Item not found');

@@ -81,6 +81,9 @@ export class ItemRequest {
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 191 })
   carton_size?: string | null;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, nullable: true })
+  shelf_life_months?: number | null;
 }
 
 export class ItemResponse extends ItemRequest {
@@ -98,6 +101,9 @@ export class ItemResponse extends ItemRequest {
 
   @ApiProperty({ type: String, nullable: true, maxLength: 191 })
   declare carton_size: string | null;
+
+  @ApiProperty({ type: 'integer', minimum: 1, nullable: true })
+  declare shelf_life_months: number | null;
 }
 
 class ItemActionsResponse {

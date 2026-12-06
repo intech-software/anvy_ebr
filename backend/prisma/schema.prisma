@@ -70,13 +70,14 @@ enum ItemType {
 }
 
 model Items {
-  id             Int      @id @default(autoincrement())
-  item_code      String
-  item_name      String   @db.Text
-  item_type      ItemType @default(UNCLASSIFIED)
-  unit           String?
-  packaging_spec String?  @db.VarChar(191)
-  carton_size    String?  @db.VarChar(191)
+  id                Int      @id @default(autoincrement())
+  item_code         String
+  item_name         String   @db.Text
+  item_type         ItemType @default(UNCLASSIFIED)
+  unit              String?
+  packaging_spec    String?  @db.VarChar(191)
+  carton_size       String?  @db.VarChar(191)
+  shelf_life_months Int?
   productionOrders ProductionOrders[]
 
   @@unique([item_code, item_type])
@@ -84,17 +85,20 @@ model Items {
 }
 
 model ProductionOrders {
-  id           Int      @id @default(autoincrement())
-  item_id      Int
-  batch_number String   @db.VarChar(191)
-  batch_size   Decimal  @db.Decimal(18, 3)
-  unit         String   @db.VarChar(191)
-  creator_id   Int?
-  creator_name String   @db.VarChar(191)
-  created_at   DateTime @default(now())
-  updated_at   DateTime @default(now()) @updatedAt
-  item         Items    @relation(fields: [item_id], references: [id], onDelete: Restrict)
-  creator      Users?   @relation(fields: [creator_id], references: [id], onDelete: SetNull)
+  id              Int       @id @default(autoincrement())
+  item_id         Int
+  order_code      String?   @db.VarChar(191)
+  batch_number    String    @db.VarChar(191)
+  batch_size      Decimal   @db.Decimal(18, 3)
+  unit            String    @db.VarChar(191)
+  production_date DateTime? @db.Date
+  expiry_date     DateTime? @db.Date
+  creator_id      Int?
+  creator_name    String    @db.VarChar(191)
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @default(now()) @updatedAt
+  item            Items     @relation(fields: [item_id], references: [id], onDelete: Restrict)
+  creator         Users?    @relation(fields: [creator_id], references: [id], onDelete: SetNull)
 
   @@index([item_id])
   @@index([creator_id])

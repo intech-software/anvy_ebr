@@ -5,6 +5,12 @@ import { redirect } from "next/navigation";
 import { fetchItems, itemSchema } from "@/lib/items";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
+  const rawMonths = formData.get("shelf_life_months");
+  if (rawMonths !== null && typeof rawMonths !== "string") return "Hạn dùng phải là số tháng nguyên dương.";
+  const months = rawMonths?.trim() ? Number(rawMonths) : rawMonths === null ? undefined : null;
+  if (months != null && (!Number.isInteger(months) || months < 1 || months > 2_147_483_647)) {
+    return "Hạn dùng phải là số tháng nguyên dương hợp lệ.";
+  }
   const response = await fetchItems(id === null ? "" : `/${id}`, {
     method: id === null ? "POST" : "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -15,6 +21,7 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
       unit: formData.get("unit"),
       packaging_spec: formData.get("packaging_spec"),
       carton_size: formData.get("carton_size"),
+      shelf_life_months: months,
     }),
   });
 

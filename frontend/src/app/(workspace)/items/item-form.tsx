@@ -41,6 +41,7 @@ export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps)
   const normalizedCartonSize = savedCartonSize.trim().replace(/\s+/g, " ");
   const standardCartonSize = cartonSizes.find((size) => size === normalizedCartonSize);
   const [cartonSize, setCartonSize] = useState(standardCartonSize ?? savedCartonSize);
+  const [shelfLife, setShelfLife] = useState(item?.shelf_life_months?.toString() ?? "");
 
   return (
     <form action={submit} className="space-y-4">
@@ -126,6 +127,20 @@ export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps)
             <option value={savedCartonSize}>{savedCartonSize}</option>
           )}
         </select>
+      </div>
+      <div>
+        <label htmlFor={`${formId}-shelf-life`} className="mb-1 block text-sm font-medium">Hạn dùng (tháng)</label>
+        <input
+          id={`${formId}-shelf-life`}
+          name="shelf_life_months"
+          type="number"
+          min={1}
+          max={2_147_483_647}
+          step={1}
+          value={shelfLife}
+          onChange={(event) => setShelfLife(event.target.value)}
+          className={inputClass}
+        />
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">

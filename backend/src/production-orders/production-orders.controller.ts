@@ -34,8 +34,21 @@ const pageSchema = z.coerce
   .min(1)
   .max(Math.floor(2147483647 / productionOrderPageSize))
   .default(1);
+const optionalDate = z.iso
+  .date()
+  .refine((date) => date >= '1000-01-01')
+  .transform((date) => new Date(`${date}T00:00:00.000Z`))
+  .nullable()
+  .optional();
 const orderSchema = z.object({
   item_id: idSchema,
+  order_code: z
+    .string()
+    .trim()
+    .max(191)
+    .nullable()
+    .transform((value) => value || null)
+    .optional(),
   batch_number: z.string().trim().min(1).max(191),
   batch_size: z
     .string()
@@ -44,6 +57,8 @@ const orderSchema = z.object({
     .transform((size) => new Prisma.Decimal(size.replace(',', '.')))
     .refine((size) => size.greaterThan(0)),
   unit: z.string().trim().min(1).max(191),
+  production_date: optionalDate,
+  expiry_date: optionalDate,
 });
 
 function parseOrderId(value: string) {

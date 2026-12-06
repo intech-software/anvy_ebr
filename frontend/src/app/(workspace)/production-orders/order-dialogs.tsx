@@ -32,8 +32,8 @@ export function OrderDialog({
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
       <Dialog.Trigger asChild>
-        <Button type="button">
-          {order ? <><SquarePen aria-hidden="true" /> Sửa</> : <><Plus aria-hidden="true" /> Thêm mới</>}
+        <Button type="button" className="h-8 gap-1.5 px-2.5 py-0 text-xs has-[>svg]:px-2.5">
+          {order ? <><SquarePen aria-hidden="true" className="size-3.5" /> Sửa</> : <><Plus aria-hidden="true" className="size-3.5" /> Thêm mới</>}
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>

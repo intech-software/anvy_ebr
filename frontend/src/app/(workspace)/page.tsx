@@ -12,11 +12,6 @@ import {
 import { searchOrderProducts } from "./production-orders/actions";
 import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
 
-const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "short",
-  timeStyle: "medium",
-  timeZone: "Asia/Ho_Chi_Minh",
-});
 const groupDateFormatter = new Intl.DateTimeFormat("vi-VN", {
   day: "numeric",
   month: "numeric",
@@ -32,8 +27,10 @@ function formatBatchSize(value: string) {
   return `${integer === "-0" ? "-" : ""}${whole},${fraction}`;
 }
 
-function OrderTime({ value }: { value: string }) {
-  return <time dateTime={value}>{dateFormatter.format(new Date(value))}</time>;
+function OrderDate({ value }: { value: string | null }) {
+  if (!value) return "—";
+  const [year, month, day] = value.split("-");
+  return <time dateTime={value}>{day}/{month}/{year}</time>;
 }
 
 function ProductLink({ item }: { item: ProductionOrder["item"] }) {
@@ -42,7 +39,7 @@ function ProductLink({ item }: { item: ProductionOrder["item"] }) {
       <Link href={`/items?item=${item.id}`} className="font-medium text-blue-700 hover:underline">
         {item.item_code}
       </Link>
-      {item.item_type && <span className="ml-2 text-xs text-gray-600">{item.item_type}</span>}
+      {item.item_type && <span className="ml-1">({item.item_type})</span>}
     </>
   );
 }
@@ -81,9 +78,9 @@ export default async function Home({
           type="button"
           aria-label="Tải lên"
           disabled
-          className="size-9 border border-gray-200 bg-white p-0 text-slate-900 shadow-xs hover:bg-white has-[>svg]:px-0"
+          className="size-8 border border-gray-200 bg-white p-0 text-slate-900 shadow-xs hover:bg-white has-[>svg]:px-0"
         >
-          <Upload aria-hidden="true" />
+          <Upload aria-hidden="true" className="size-3.5" />
         </Button>
         <OrderDialog
           listPage={page}
@@ -202,7 +199,9 @@ function GroupedOrderList({
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold wrap-anywhere text-gray-900">{order.item.item_name}</p>
-                    <p className="mt-1 text-sm wrap-anywhere text-gray-600">Số lô {order.batch_number}</p>
+                    <p className="mt-1 text-sm wrap-anywhere text-gray-600">
+                      Số lô {order.batch_number}{order.order_code && ` · Mã lệnh ${order.order_code}`}
+                    </p>
                   </div>
                   <div className="max-w-28 shrink-0 text-right sm:max-w-40">
                     <p className="text-sm tabular-nums wrap-anywhere text-slate-900">{formatBatchSize(order.batch_size)} {order.unit}</p>
@@ -226,19 +225,20 @@ function GroupedOrderList({
 function OrderDetail({ order }: { order: ProductionOrder }) {
   const fields = [
     ["Mã sản phẩm", <ProductLink key="product" item={order.item} />],
+    ["Mã lệnh", order.order_code ?? "—"],
     ["Số lô", order.batch_number],
     ["Cỡ lô", formatBatchSize(order.batch_size)],
     ["Đơn vị tính", order.unit],
+    ["Ngày sản xuất", <OrderDate key="production-date" value={order.production_date} />],
+    ["Hạn sử dụng", <OrderDate key="expiry-date" value={order.expiry_date} />],
     ["Người tạo", order.creator_name],
-    ["Thời gian tạo", <OrderTime key="created" value={order.created_at} />],
-    ["Thời gian cập nhật", <OrderTime key="updated" value={order.updated_at} />],
   ] as const;
   return (
     <article className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
       <h2 className="border-b border-gray-300 pb-3 text-center text-xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-2xl">
         {order.batch_number} - {order.item.item_name}
       </h2>
-      <dl className="space-y-4 py-4">
+      <dl className="space-y-4 py-4 text-sm">
         {fields.map(([label, value]) => (
           <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
             <dt className="font-semibold wrap-anywhere text-gray-600">{label}</dt>

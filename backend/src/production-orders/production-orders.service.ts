@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ItemType, Prisma } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
@@ -22,9 +23,12 @@ const orderSelect = {
       unit: true,
     },
   },
+  order_code: true,
   batch_number: true,
   batch_size: true,
   unit: true,
+  production_date: true,
+  expiry_date: true,
   creator_name: true,
   created_at: true,
   updated_at: true,
@@ -34,15 +38,32 @@ type Order = Prisma.ProductionOrdersGetPayload<{ select: typeof orderSelect }>;
 
 interface OrderInput {
   item_id: number;
+  order_code?: string | null;
   batch_number: string;
   batch_size: Prisma.Decimal;
   unit: string;
+  production_date?: Date | null;
+  expiry_date?: Date | null;
+}
+
+function dateOnly(value: Date | null) {
+  return value?.toISOString().slice(0, 10) ?? null;
+}
+
+function validateDates(productionDate: Date | null, expiryDate: Date | null) {
+  if (productionDate && expiryDate && expiryDate < productionDate) {
+    throw new UnprocessableEntityException(
+      'Expiry date cannot precede the production date',
+    );
+  }
 }
 
 function serializeOrder({ item, batch_size, ...order }: Order) {
   return {
     ...order,
     batch_size: batch_size.toFixed(),
+    production_date: dateOnly(order.production_date),
+    expiry_date: dateOnly(order.expiry_date),
     item: {
       ...item,
       item_type:
@@ -54,9 +75,12 @@ function serializeOrder({ item, batch_size, ...order }: Order) {
 function auditValues(order: Order) {
   return {
     item_id: order.item_id,
+    order_code: order.order_code,
     batch_number: order.batch_number,
     batch_size: order.batch_size.toFixed(),
     unit: order.unit,
+    production_date: dateOnly(order.production_date),
+    expiry_date: dateOnly(order.expiry_date),
   };
 }
 
@@ -90,6 +114,7 @@ export class ProductionOrdersService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (id === undefined) {
+          validateDates(data.production_date ?? null, data.expiry_date ?? null);
           const actor = await tx.users.findUnique({
             where: { id: actorId },
             select: { username: true, name: true },
@@ -115,11 +140,24 @@ export class ProductionOrdersService {
         }
 
         const previous = await this.lockOrder(tx, id);
+        const productionDate =
+          data.production_date === undefined
+            ? previous.production_date
+            : data.production_date;
+        const expiryDate =
+          data.expiry_date === undefined
+            ? previous.expiry_date
+            : data.expiry_date;
+        validateDates(productionDate, expiryDate);
         if (
           previous.item_id === data.item_id &&
+          (data.order_code === undefined ||
+            previous.order_code === data.order_code) &&
           previous.batch_number === data.batch_number &&
           previous.batch_size.equals(data.batch_size) &&
-          previous.unit === data.unit
+          previous.unit === data.unit &&
+          previous.production_date?.getTime() === productionDate?.getTime() &&
+          previous.expiry_date?.getTime() === expiryDate?.getTime()
         ) {
           return serializeOrder(previous);
         }

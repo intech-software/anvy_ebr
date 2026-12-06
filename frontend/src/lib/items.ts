@@ -11,6 +11,7 @@ export const itemSchema = z.object({
   unit: z.string().nullable(),
   packaging_spec: z.string().nullable().default(null),
   carton_size: z.string().nullable().default(null),
+  shelf_life_months: z.int32().positive().nullable().default(null),
 });
 
 export type Item = z.infer<typeof itemSchema>;

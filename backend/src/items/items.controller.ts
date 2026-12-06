@@ -71,6 +71,7 @@ const itemSchema = z.object({
   unit: optionalItemText.transform((unit) => unit ?? null),
   packaging_spec: optionalItemText,
   carton_size: optionalItemText,
+  shelf_life_months: z.int32().positive().nullable().optional(),
 });
 
 @Controller('items')

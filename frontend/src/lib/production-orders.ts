@@ -9,14 +9,18 @@ const productSchema = z.object({
   item_name: z.string(),
   item_type: z.enum(["BTP", "TP"]).nullable(),
   unit: z.string().nullable(),
+  shelf_life_months: z.int32().positive().nullable().default(null),
 });
 
 export const productionOrderSchema = z.object({
   id: z.number().int().positive(),
   item: productSchema,
+  order_code: z.string().nullable().default(null),
   batch_number: z.string(),
   batch_size: z.string().regex(/^-?\d+(?:\.\d{1,3})?$/),
   unit: z.string(),
+  production_date: z.iso.date().nullable().default(null),
+  expiry_date: z.iso.date().nullable().default(null),
   creator_name: z.string(),
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),
