@@ -77,9 +77,13 @@ export default async function Home({
         Lệnh sản xuất
       </h1>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" disabled>
+        <Button
+          type="button"
+          aria-label="Tải lên"
+          disabled
+          className="size-9 border border-gray-200 bg-white p-0 text-slate-900 shadow-xs hover:bg-white has-[>svg]:px-0"
+        >
           <Upload aria-hidden="true" />
-          Tải lên
         </Button>
         <OrderDialog
           listPage={page}
