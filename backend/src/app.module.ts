@@ -6,6 +6,7 @@ import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { AuthModule } from './auth/auth.module';
 import { ConnectionHistoryModule } from './connection-history/connection-history.module';
 import { ItemsModule } from './items/items.module';
+import { ProductionOrdersModule } from './production-orders/production-orders.module';
 import { SettingsModule } from './settings/settings.module';
 
 @Module({
@@ -13,6 +14,7 @@ import { SettingsModule } from './settings/settings.module';
     ConfigModule.forRoot({ isGlobal: true }),
     AuthModule,
     ItemsModule,
+    ProductionOrdersModule,
     AccessControlModule,
     ConnectionHistoryModule,
     SettingsModule,

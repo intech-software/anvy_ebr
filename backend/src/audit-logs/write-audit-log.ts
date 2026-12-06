@@ -5,7 +5,8 @@ export async function writeAuditLog(
   tx: Prisma.TransactionClient,
   change: {
     actorId: number;
-    entityType: 'items' | 'users' | 'departments' | 'roles';
+    entityType:
+      'items' | 'users' | 'departments' | 'roles' | 'production_orders';
     entityId: number | string;
     entityName?: string | null;
     action: AuditAction;

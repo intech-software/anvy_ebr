@@ -47,6 +47,7 @@ model Users {
   departmentObj Departments @relation(fields: [department], references: [name], onDelete: Restrict, onUpdate: Cascade, map: "users_department_fkey")
   userRoles     UserRoles[]
   connectionLogins ConnectionLogins[]
+  productionOrders ProductionOrders[]
 
   @@index([department], map: "users_department_fkey")
   @@map("users")
@@ -76,9 +77,29 @@ model Items {
   unit           String?
   packaging_spec String?  @db.VarChar(191)
   carton_size    String?  @db.VarChar(191)
+  productionOrders ProductionOrders[]
 
   @@unique([item_code, item_type])
   @@map("items")
+}
+
+model ProductionOrders {
+  id           Int      @id @default(autoincrement())
+  item_id      Int
+  batch_number String   @db.VarChar(191)
+  batch_size   Decimal  @db.Decimal(18, 3)
+  unit         String   @db.VarChar(191)
+  creator_id   Int?
+  creator_name String   @db.VarChar(191)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @default(now()) @updatedAt
+  item         Items    @relation(fields: [item_id], references: [id], onDelete: Restrict)
+  creator      Users?   @relation(fields: [creator_id], references: [id], onDelete: SetNull)
+
+  @@index([item_id])
+  @@index([creator_id])
+  @@index([created_at, id])
+  @@map("production_orders")
 }
 
 model Roles {

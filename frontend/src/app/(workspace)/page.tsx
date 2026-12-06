@@ -1,8 +1,247 @@
-export default function Home() {
+import { ChevronRight, Upload, X } from "lucide-react";
+import Link from "next/link";
+import { DetailLayout } from "@/components/detail-layout";
+import { Button } from "@/components/ui/button";
+import {
+  fetchProductionOrders,
+  productionOrderListSchema,
+  productionOrderSchema,
+  productionOrdersHref,
+  type ProductionOrder,
+} from "@/lib/production-orders";
+import { searchOrderProducts } from "./production-orders/actions";
+import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
+
+const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
+  dateStyle: "short",
+  timeStyle: "medium",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+const groupDateFormatter = new Intl.DateTimeFormat("vi-VN", {
+  day: "numeric",
+  month: "numeric",
+  year: "numeric",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+const numberFormatter = new Intl.NumberFormat("vi-VN");
+
+function formatBatchSize(value: string) {
+  const [integer, fraction] = value.split(".");
+  const whole = numberFormatter.format(BigInt(integer));
+  if (!fraction) return whole;
+  return `${integer === "-0" ? "-" : ""}${whole},${fraction}`;
+}
+
+function OrderTime({ value }: { value: string }) {
+  return <time dateTime={value}>{dateFormatter.format(new Date(value))}</time>;
+}
+
+function ProductLink({ item }: { item: ProductionOrder["item"] }) {
   return (
-    <section
-      aria-label="Danh sách lô"
-      className="m-2 min-h-[calc(100%_-_1rem)] rounded-lg bg-white shadow-sm"
-    />
+    <>
+      <Link href={`/items?item=${item.id}`} className="font-medium text-blue-700 hover:underline">
+        {item.item_code}
+      </Link>
+      {item.item_type && <span className="ml-2 text-xs text-gray-600">{item.item_type}</span>}
+    </>
+  );
+}
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[]; order?: string | string[]; view?: string | string[] }>;
+}) {
+  const { page: requestedPage, order: requestedOrder, view } = await searchParams;
+  const rawPage = typeof requestedPage === "string" ? Number(requestedPage) : 1;
+  const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 42_949_672 ? rawPage : 1;
+  const rawId = typeof requestedOrder === "string" ? Number(requestedOrder) : 0;
+  const selectedId = Number.isInteger(rawId) && rawId > 0 && rawId <= 2_147_483_647 ? rawId : undefined;
+  const creating = view === "new";
+  const editing = view === "edit" && selectedId !== undefined;
+  const [response, detailResponse, products] = await Promise.all([
+    fetchProductionOrders(`?page=${page}`),
+    selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
+    creating || editing ? searchOrderProducts("", 1) : null,
+  ]);
+  const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
+  const data = result.data;
+  const selected = productionOrderSchema.safeParse(detailResponse?.ok ? await detailResponse.json().catch(() => null) : null).data;
+  const listHref = productionOrdersHref(page);
+  const detailHref = productionOrdersHref(page, selectedId);
+
+  const listHeader = (
+    <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-2">
+      <h1 id="production-orders-title" className="flex items-center gap-2 text-base font-medium">
+        <ChevronRight aria-hidden="true" size={16} />
+        Lệnh sản xuất
+      </h1>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" disabled>
+          <Upload aria-hidden="true" />
+          Tải lên
+        </Button>
+        <OrderDialog
+          listPage={page}
+          initialProducts={products}
+          open={creating}
+          openHref={productionOrdersHref(page, selectedId, "new")}
+          closeHref={detailHref}
+        />
+      </div>
+    </header>
+  );
+  const pagination = data && (page > 1 || data.hasMore) && (
+    <nav aria-label="Phân trang lệnh sản xuất" className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 px-3 py-3 text-sm">
+      {page > 1 && <Link className="text-blue-700 hover:underline" href={productionOrdersHref(page - 1, selectedId)}>Trang trước</Link>}
+      <span>Trang {page}</span>
+      {data.hasMore && <Link className="text-blue-700 hover:underline" href={productionOrdersHref(page + 1, selectedId)}>Trang sau</Link>}
+    </nav>
+  );
+
+  const listing = (
+    <>
+      {listHeader}
+      {data?.orders.length ? (
+        <GroupedOrderList orders={data.orders} page={page} selectedId={selectedId} />
+      ) : (
+        <p className="p-4 text-center text-sm text-gray-600">
+          {data ? "Chưa có lệnh sản xuất trên trang này." : <span role="alert">Không thể tải danh sách lệnh sản xuất.</span>}
+        </p>
+      )}
+      {pagination}
+    </>
+  );
+  if (selectedId === undefined) {
+    return (
+      <section aria-labelledby="production-orders-title" className="m-2 min-h-[calc(100%_-_1rem)] rounded-lg bg-white shadow-sm">
+        {listing}
+      </section>
+    );
+  }
+
+  return (
+    <section className="m-2 h-[calc(100%_-_1rem)] overflow-hidden rounded-lg bg-white shadow-md">
+      <DetailLayout list={<div className="h-full overflow-auto">{listing}</div>}>
+        <section aria-label="Chi tiết lệnh sản xuất" className="h-full min-w-0 overflow-auto p-4">
+          <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
+            <nav aria-label="Đường dẫn chi tiết lệnh sản xuất" className="flex min-w-0 items-center gap-2 text-sm">
+              <Link href={listHref} className="min-w-0 truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-blue-600">
+                Danh sách lô
+              </Link>
+              <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-gray-500" />
+              <span aria-current="page" className="min-w-0 truncate text-gray-600" title={selected?.batch_number}>
+                {selected?.batch_number ?? "Chi tiết"}
+              </span>
+            </nav>
+            <div className="flex shrink-0 items-center gap-2">
+              {selected && (
+                <>
+                  <OrderDialog
+                    key={selected.id}
+                    order={selected}
+                    listPage={page}
+                    initialProducts={products}
+                    open={editing}
+                    openHref={productionOrdersHref(page, selected.id, "edit")}
+                    closeHref={detailHref}
+                  />
+                  <DeleteOrderDialog key={`delete-${selected.id}`} order={selected} listPage={page} />
+                </>
+              )}
+              <Link href={listHref} aria-label="Đóng chi tiết" title="Đóng chi tiết" className="grid size-9 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+                <X aria-hidden="true" size={20} />
+              </Link>
+            </div>
+          </header>
+          {selected ? <OrderDetail order={selected} /> : (
+            <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+              {detailResponse?.status === 404 ? "Lệnh sản xuất này không còn tồn tại." : "Không thể tải chi tiết lệnh sản xuất."}
+            </p>
+          )}
+        </section>
+      </DetailLayout>
+    </section>
+  );
+}
+
+function GroupedOrderList({
+  orders, page, selectedId,
+}: {
+  orders: ProductionOrder[];
+  page: number;
+  selectedId?: number;
+}) {
+  const groups = new Map<string, ProductionOrder[]>();
+  for (const order of orders) {
+    const date = groupDateFormatter.format(new Date(order.created_at));
+    const group = groups.get(date);
+    if (group) group.push(order);
+    else groups.set(date, [order]);
+  }
+
+  return (
+    <div className="space-y-2 px-2 py-2">
+      {Array.from(groups, ([date, group]) => (
+        <section key={date} aria-label={`Lô tạo ngày ${date}`}>
+          <h2 className="rounded-sm border-l-2 border-blue-400 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
+            {date}
+          </h2>
+          <ul className="divide-y divide-gray-200 border-b border-gray-200">
+            {group.map((order) => (
+              <li key={order.id}>
+                <Link
+                  href={productionOrdersHref(page, order.id)}
+                  scroll={false}
+                  aria-current={order.id === selectedId ? "true" : undefined}
+                  className={`group flex min-h-24 items-center gap-3 px-3 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 sm:gap-4 ${order.id === selectedId ? "bg-blue-50 hover:bg-blue-100/60" : "hover:bg-slate-50"}`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold wrap-anywhere text-gray-900">{order.item.item_name}</p>
+                    <p className="mt-1 text-sm wrap-anywhere text-gray-600">Số lô {order.batch_number}</p>
+                  </div>
+                  <div className="max-w-28 shrink-0 text-right sm:max-w-40">
+                    <p className="text-sm tabular-nums wrap-anywhere text-slate-900">{formatBatchSize(order.batch_size)} {order.unit}</p>
+                    {order.item.item_type && (
+                      <span className="mt-1 inline-block rounded bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800">
+                        {order.item.item_type}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-slate-400 group-hover:text-blue-600" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function OrderDetail({ order }: { order: ProductionOrder }) {
+  const fields = [
+    ["Mã sản phẩm", <ProductLink key="product" item={order.item} />],
+    ["Số lô", order.batch_number],
+    ["Cỡ lô", formatBatchSize(order.batch_size)],
+    ["Đơn vị tính", order.unit],
+    ["Người tạo", order.creator_name],
+    ["Thời gian tạo", <OrderTime key="created" value={order.created_at} />],
+    ["Thời gian cập nhật", <OrderTime key="updated" value={order.updated_at} />],
+  ] as const;
+  return (
+    <article className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
+      <h2 className="border-b border-gray-300 pb-3 text-center text-xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-2xl">
+        {order.batch_number} - {order.item.item_name}
+      </h2>
+      <dl className="space-y-4 py-4">
+        {fields.map(([label, value]) => (
+          <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
+            <dt className="font-semibold wrap-anywhere text-gray-600">{label}</dt>
+            <dd className="whitespace-pre-line wrap-anywhere text-gray-800">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </article>
   );
 }

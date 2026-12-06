@@ -1,10 +1,10 @@
 import { ChevronRight, X } from "lucide-react";
 import Link from "next/link";
+import { DetailLayout } from "@/components/detail-layout";
 import { fetchItems, itemListSchema, itemSchema } from "@/lib/items";
 import { AddItemDialog } from "./add-item-dialog";
 import { DeleteItemDialog } from "./delete-item-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
-import { ItemDetailLayout } from "./item-detail-layout";
 
 const buttonClass =
   "inline-flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50";
@@ -110,7 +110,7 @@ export default async function ItemsPage({
 
   return (
     <section className="m-2 h-[calc(100%_-_1rem)] overflow-hidden rounded-lg bg-white shadow-md">
-      <ItemDetailLayout list={listPane}>
+      <DetailLayout list={listPane}>
         <section aria-label="Chi tiết hàng hoá" className="min-w-0 p-4">
           <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
             <nav aria-label="Đường dẫn chi tiết hàng hoá" className="flex min-w-0 items-center gap-2 text-sm">
@@ -159,9 +159,9 @@ export default async function ItemsPage({
               </h2>
               <dl className="space-y-4 py-4">
                 {([
+                  ["Loại hàng hoá", selected.item_type ?? "Chưa phân loại"],
                   ["Mã hàng hóa", selected.item_code],
                   ["Tên hàng hóa", selected.item_name],
-                  ["Loại hàng hoá", selected.item_type ?? "Chưa phân loại"],
                   ["Đơn vị tính", selected.unit ?? "—"],
                   ["Quy cách đóng gói", selected.packaging_spec ?? "—"],
                   ["Cỡ thùng carton", selected.carton_size ?? "—"],
@@ -179,7 +179,7 @@ export default async function ItemsPage({
             </p>
           )}
         </section>
-      </ItemDetailLayout>
+      </DetailLayout>
     </section>
   );
 }
