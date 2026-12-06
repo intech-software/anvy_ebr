@@ -12,13 +12,18 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -29,7 +34,6 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { ItemType } from '@prisma/client';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import {
@@ -38,6 +42,13 @@ import {
   ItemResponse,
 } from '../swagger/api-models';
 import { ItemSessionGuard } from './item-session.guard';
+import { itemInputSchema } from './item-input.schema';
+import {
+  createItemsWorkbook,
+  itemsWorkbookMime,
+  maxItemsWorkbookBytes,
+  readItemsWorkbook,
+} from './items-workbook';
 import { ItemsService, itemPageSize } from './items.service';
 
 const filtersSchema = z.object({
@@ -50,28 +61,6 @@ const filtersSchema = z.object({
     .min(1)
     .max(Math.floor(2147483647 / itemPageSize))
     .default(1),
-});
-
-const optionalItemText = z
-  .string()
-  .trim()
-  .max(191)
-  .nullable()
-  .transform((value) => value || null)
-  .optional();
-
-const itemSchema = z.object({
-  item_code: z.string().trim().min(1).max(191),
-  item_name: z.string().trim().min(1).max(1000),
-  item_type: z
-    .enum([ItemType.BTP, ItemType.TP])
-    .nullable()
-    .transform((value) => value ?? ItemType.UNCLASSIFIED)
-    .optional(),
-  unit: optionalItemText.transform((unit) => unit ?? null),
-  packaging_spec: optionalItemText,
-  carton_size: optionalItemText,
-  shelf_life_months: z.int32().positive().nullable().optional(),
 });
 
 @Controller('items')
@@ -125,6 +114,42 @@ export class ItemsController {
     };
   }
 
+  @Get('template')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Tải mẫu Excel danh mục hàng hoá' })
+  async template() {
+    return new StreamableFile(Buffer.from(await createItemsWorkbook()), {
+      type: itemsWorkbookMime,
+      disposition: 'attachment; filename="mau-danh-muc-hang-hoa.xlsx"',
+    });
+  }
+
+  @Post('import')
+  @ApiOperation({ summary: 'Nhập danh mục hàng hoá từ Excel' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: maxItemsWorkbookBytes + 1, files: 1, fields: 0 },
+    }),
+  )
+  async importWorkbook(
+    @Headers('authorization') authorization: string | undefined,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file?.size || !/\.xlsx$/i.test(file.originalname)) {
+      throw new BadRequestException('Vui lòng chọn một tệp Excel .xlsx.');
+    }
+    const actorId = await this.auth.getSessionUserId(authorization);
+    return this.items.importRows(actorId, await readItemsWorkbook(file.buffer));
+  }
+
   @Get(':id')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Xem chi tiết hàng hoá' })
@@ -149,7 +174,7 @@ export class ItemsController {
     @Body() body: unknown,
     @Headers('authorization') authorization?: string,
   ) {
-    const item = itemSchema.safeParse(body);
+    const item = itemInputSchema.safeParse(body);
     if (!item.success) throw new BadRequestException('Invalid item');
     return this.items.save(
       await this.auth.getSessionUserId(authorization),
@@ -175,7 +200,7 @@ export class ItemsController {
     @Body() body: unknown,
     @Headers('authorization') authorization?: string,
   ) {
-    const item = itemSchema.safeParse(body);
+    const item = itemInputSchema.safeParse(body);
     if (!item.success) throw new BadRequestException('Invalid item');
     return this.items.save(
       await this.auth.getSessionUserId(authorization),

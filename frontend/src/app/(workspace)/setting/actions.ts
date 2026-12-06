@@ -86,7 +86,6 @@ export async function addUser(data: FormData): Promise<SettingsFormState> {
     refresh();
     return { status: "success", message: "Đã tạo tài khoản người dùng." };
   }
-  if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền thêm người dùng." };
   if (response?.status === 409) return { status: "error", message: "Tên đăng nhập hoặc email đã tồn tại." };
   if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra thông tin người dùng, mật khẩu và phòng ban." };
   return { status: "error", message: "Không thể thêm người dùng. Vui lòng thử lại." };

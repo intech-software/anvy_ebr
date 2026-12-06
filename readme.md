@@ -72,7 +72,7 @@ Lệnh gán vai trò `role-manager` có hai quyền trên cho tài khoản đư�
 
 Mọi tài khoản đã đăng nhập đều có thể xem, thêm, sửa và xoá hàng hoá. Các thao tác thêm, sửa và xoá vẫn được ghi trong nhật ký thay đổi.
 
-Mục **Cài đặt → Vai trò → Phân quyền người dùng** quản lý `users.list`, `users.create`, `users.update` và `users.delete`. Quyền `users.list` mở danh sách tài khoản để thao tác với người dùng khác. Khi xoá tài khoản, các phiên và lịch sử kết nối của tài khoản bị xoá. Thao tác vẫn được ghi trong nhật ký thay đổi.
+Tài khoản đã đăng nhập có thể thêm người dùng và sửa thông tin tài khoản của mình. Mục **Cài đặt → Vai trò → Phân quyền người dùng** quản lý quyền `users.list` để xem và thao tác với tài khoản khác trong phạm vi được phép. Hệ thống chặn tự xoá tài khoản và chặn sửa hoặc xoá tài khoản có quyền cao hơn. Các thao tác thêm, sửa và xoá được ghi trong nhật ký thay đổi.
 
 Để cấp quyền cấu hình và gán vai trò quản lý người dùng cho một tài khoản hiện có, chạy trong `backend/`.
 

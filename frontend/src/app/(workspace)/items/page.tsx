@@ -5,6 +5,7 @@ import { fetchItems, itemListSchema, itemSchema } from "@/lib/items";
 import { AddItemDialog } from "./add-item-dialog";
 import { DeleteItemDialog } from "./delete-item-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
+import { ItemsImportMenu } from "./items-import-menu";
 
 const buttonClass =
   "inline-flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50";
@@ -51,11 +52,14 @@ export default async function ItemsPage({
           <ChevronRight aria-hidden="true" size={16} />
           Danh mục hàng hoá
         </h1>
-        <AddItemDialog
-          key={creating ? "new" : "list"}
-          initialOpen={creating}
-          closeHref={closeHref}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <ItemsImportMenu />
+          <AddItemDialog
+            key={creating ? "new" : "list"}
+            initialOpen={creating}
+            closeHref={closeHref}
+          />
+        </div>
       </div>
 
       {!list.success ? (

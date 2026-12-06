@@ -16,6 +16,7 @@ import {
 } from '../access-control/access-control.service';
 import { rolePermissions } from '../access-control/role-permissions';
 import {
+  isRetiredUserPermission,
   userManagementPermissionNames,
   userPermissions,
 } from '../access-control/user-permissions';
@@ -79,15 +80,13 @@ export class SettingsService {
         );
         return {
           ...profile,
-          canUpdate: manage && access.permissions.has(userPermissions.update),
-          canDelete:
-            manage &&
-            profile.id !== actorId &&
-            access.permissions.has(userPermissions.delete),
+          canUpdate: manage,
+          canDelete: manage && profile.id !== actorId,
         };
       }),
       canReadAll,
-      canCreate: access.permissions.has(userPermissions.create),
+      // Keep the field for clients that still use it to enable the add button.
+      canCreate: true,
     };
   }
 
@@ -109,15 +108,17 @@ export class SettingsService {
     });
     return {
       roles: roles.map(({ rolePermissions: links, ...role }) => {
-        const names = links.map(({ permission }) => permission.name);
+        const names = links
+          .map(({ permission }) => permission.name)
+          .filter((name) => !isRetiredUserPermission(name));
         const userPermissions = userManagementPermissionNames.filter(
           (permission) => names.includes(permission),
         );
         return {
           ...role,
-          permissionCount: links.length,
+          permissionCount: names.length,
           userPermissions,
-          isUserRole: userPermissions.length === links.length,
+          isUserRole: userPermissions.length === names.length,
         };
       }),
       canCreate: access.permissions.has(rolePermissions.create),

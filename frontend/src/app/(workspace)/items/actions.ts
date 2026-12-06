@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { fetchItems, itemSchema } from "@/lib/items";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
@@ -50,4 +51,43 @@ export async function deleteItem(id: number, listPage: number) {
     return "Không thể xoá hàng hoá. Vui lòng thử lại.";
   }
   redirect(listPage > 1 ? `/items?page=${listPage}` : "/items");
+}
+
+type ImportState =
+  | { status: "success"; count: number }
+  | { status: "error"; message: string; errors?: { row: number; message: string }[] };
+
+const importErrorSchema = z.object({
+  message: z.string(),
+  errors: z.array(z.object({ row: z.number().int(), message: z.string() })).optional(),
+});
+const importResultSchema = z.object({ count: z.number().int().positive() });
+
+export async function importItems(_previous: ImportState | null, data: FormData): Promise<ImportState> {
+  const file = data.get("file");
+  if (!(file instanceof File) || !file.size || !/\.xlsx$/i.test(file.name)) {
+    return { status: "error", message: "Vui lòng chọn một tệp Excel .xlsx." };
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    return { status: "error", message: "Tệp Excel phải có dung lượng tối đa 2 MB." };
+  }
+  const upload = new FormData();
+  upload.set("file", file);
+  const response = await fetchItems("/import", { method: "POST", body: upload });
+  const payload: unknown = await response?.json().catch(() => null);
+  if (response?.ok) {
+    const result = importResultSchema.safeParse(payload);
+    if (result.success) {
+      refresh();
+      return { status: "success", count: result.data.count };
+    }
+  }
+  if (response?.status === 400 || response?.status === 409) {
+    const result = importErrorSchema.safeParse(payload);
+    if (result.success) return { status: "error", ...result.data };
+  }
+  if (response?.status === 413) {
+    return { status: "error", message: "Tệp Excel phải có dung lượng tối đa 2 MB." };
+  }
+  return { status: "error", message: "Không thể nhập danh mục hàng hoá. Vui lòng thử lại." };
 }

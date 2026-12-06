@@ -22,7 +22,6 @@ export const settingsUsersSchema = z.object({
     canDelete: z.boolean(),
   })),
   canReadAll: z.boolean(),
-  canCreate: z.boolean(),
 });
 
 export type SettingsUsersData = z.infer<typeof settingsUsersSchema>;
@@ -33,7 +32,9 @@ export const settingsRolesSchema = z.object({
     name: z.string(),
     description: z.string().nullable(),
     permissionCount: z.number().int().nonnegative(),
-    userPermissions: z.array(z.enum(userPermissionOptions.map(({ value }) => value))).default([]),
+    userPermissions: z.array(z.string()).default([]).transform((permissions) =>
+      userPermissionOptions.map(({ value }) => value).filter((value) => permissions.includes(value)),
+    ),
     isUserRole: z.boolean().default(false),
   })),
   canCreate: z.boolean(),

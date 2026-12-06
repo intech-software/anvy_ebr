@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
+import { isRetiredUserPermission } from './user-permissions';
 
 export const userAccessSelect = {
   userRoles: {
@@ -24,9 +25,11 @@ export function getAssignedAccess(
   return {
     roles: new Set(roles.map(({ name }) => name)),
     permissions: new Set(
-      roles.flatMap(({ rolePermissions }) =>
-        rolePermissions.map(({ permission }) => permission.name),
-      ),
+      roles
+        .flatMap(({ rolePermissions }) =>
+          rolePermissions.map(({ permission }) => permission.name),
+        )
+        .filter((name) => !isRetiredUserPermission(name)),
     ),
   };
 }

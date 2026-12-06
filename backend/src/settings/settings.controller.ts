@@ -147,7 +147,6 @@ export class SettingsController {
   }
 
   @Post('users')
-  @RequirePermissions(userPermissions.create)
   @ApiOperation({ summary: 'Thêm người dùng' })
   @ApiBody({
     schema: {
@@ -178,6 +177,7 @@ export class SettingsController {
     @Headers('authorization') authorization: string | undefined,
     @Body() body: unknown,
   ) {
+    await this.auth.getSessionUser(authorization);
     const actorId = await this.auth.getSessionUserId(authorization);
     const data = newUserSchema.safeParse(body);
     if (!data.success) throw new BadRequestException('Invalid user data');
@@ -185,7 +185,6 @@ export class SettingsController {
   }
 
   @Put('users/:id')
-  @RequirePermissions(userPermissions.update)
   @ApiOperation({ summary: 'Cập nhật thông tin người dùng' })
   @ApiBody({
     schema: {
@@ -210,6 +209,7 @@ export class SettingsController {
     @Headers('authorization') authorization: string | undefined,
     @Body() body: unknown,
   ) {
+    await this.auth.getSessionUser(authorization);
     const actorId = await this.auth.getSessionUserId(authorization);
     const data = userProfileSchema.safeParse(body);
     if (!data.success) throw new BadRequestException('Invalid user profile');
@@ -217,13 +217,13 @@ export class SettingsController {
   }
 
   @Delete('users/:id')
-  @RequirePermissions(userPermissions.delete)
   @HttpCode(204)
   @ApiOperation({ summary: 'Xoá người dùng' })
   async deleteUser(
     @Param('id', ParseIntPipe) id: number,
     @Headers('authorization') authorization?: string,
   ) {
+    await this.auth.getSessionUser(authorization);
     const actorId = await this.auth.getSessionUserId(authorization);
     await this.settings.deleteUser(actorId, id);
   }

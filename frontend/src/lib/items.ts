@@ -21,7 +21,7 @@ export const itemListSchema = z.object({
   hasMore: z.boolean(),
 });
 
-export async function fetchItems(path: "" | `?${string}` | `/${number}`, init?: RequestInit) {
+export async function fetchItems(path: "" | `?${string}` | `/${number}` | "/template" | "/import", init?: RequestInit) {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) redirect("/login");
 

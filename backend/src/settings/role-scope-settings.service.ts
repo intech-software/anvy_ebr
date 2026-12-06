@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { userManagementPermissionNames } from '../access-control/user-permissions';
+import {
+  isRetiredUserPermission,
+  userManagementPermissionNames,
+} from '../access-control/user-permissions';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 
@@ -114,7 +117,9 @@ export class RoleScopeSettingsService {
     });
     return {
       ...role,
-      permissions: links.map(({ permission }) => permission.name),
+      permissions: links
+        .map(({ permission }) => permission.name)
+        .filter((name) => !isRetiredUserPermission(name)),
     };
   }
 }

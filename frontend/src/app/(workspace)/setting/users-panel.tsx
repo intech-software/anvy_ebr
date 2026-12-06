@@ -34,7 +34,7 @@ export function UsersPanel({ users, departments }: { users?: SettingsUsersData; 
       ]}
       searchPlaceholder="Tìm theo tên, email hoặc phòng ban"
       addAction={addUser}
-      addDisabled={!users?.canCreate || !departments?.length}
+      addDisabled={!departments?.length}
       rowActions={canManage ? (user, onSuccess) => (
         <div className="flex justify-end gap-1">
           {user.canUpdate && departments && <EditUser user={user} departments={departments} onSuccess={onSuccess} />}
@@ -47,14 +47,9 @@ export function UsersPanel({ users, departments }: { users?: SettingsUsersData; 
             <p role="alert" className="mb-3 text-sm text-red-700">
               Không thể tải danh sách phòng ban để cập nhật tài khoản.
             </p>
-          ) : users?.canCreate && !departments.length && (
+          ) : !departments.length && (
             <p className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
               Thêm phòng ban trước khi tạo tài khoản.
-            </p>
-          )}
-          {users?.canCreate === false && (
-            <p className="mb-3 text-sm text-gray-600">
-              Cần quyền <code>users.create</code> để thêm người dùng.
             </p>
           )}
           {users?.canReadAll === false && (

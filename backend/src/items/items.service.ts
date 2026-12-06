@@ -6,6 +6,7 @@ import {
 import { ItemType, Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
+import type { ItemWorkbookRow } from './items-workbook';
 
 export const itemPageSize = 50;
 
@@ -73,16 +74,7 @@ export class ItemsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (id === undefined) {
-          const item = serializeItem(await tx.items.create({ data }));
-          await writeAuditLog(tx, {
-            actorId,
-            entityType: 'items',
-            entityId: item.id,
-            entityName: item.item_name,
-            action: 'CREATE',
-            newValues: item,
-          });
-          return item;
+          return this.createItem(tx, actorId, data);
         }
 
         const previous = serializeItem(await this.lockItem(tx, id));
@@ -121,6 +113,53 @@ export class ItemsService {
       }
       throw error;
     }
+  }
+
+  async importRows(actorId: number, rows: ItemWorkbookRow[]) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        for (const { number, item } of rows) {
+          try {
+            await this.createItem(tx, actorId, item);
+          } catch (error) {
+            if (
+              error instanceof Prisma.PrismaClientKnownRequestError &&
+              error.code === 'P2002'
+            ) {
+              throw new ConflictException({
+                message: 'Tệp có mã hàng trùng với cùng loại hàng hoá.',
+                errors: [
+                  {
+                    row: number,
+                    message: 'Mã hàng và loại hàng hoá đã tồn tại.',
+                  },
+                ],
+              });
+            }
+            throw error;
+          }
+        }
+        return { count: rows.length };
+      },
+      { timeout: 30_000 },
+    );
+  }
+
+  private async createItem(
+    tx: Prisma.TransactionClient,
+    actorId: number,
+    data: Prisma.ItemsCreateInput,
+  ) {
+    const item = serializeItem(await tx.items.create({ data }));
+    await writeAuditLog(tx, {
+      actorId,
+      entityType: 'items',
+      entityId: item.id,
+      entityName: item.item_name,
+      action: 'CREATE',
+      newValues: item,
+    });
+    return item;
   }
 
   async delete(actorId: number, id: number) {
