@@ -13,3 +13,4 @@ CREATE TABLE `production_order_materials` (
     PRIMARY KEY (`id`),
     CONSTRAINT `production_order_materials_production_order_id_fkey` FOREIGN KEY (`production_order_id`) REFERENCES `production_orders` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 

@@ -11,79 +11,43 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
   ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
+import { maxImportPreviewTokenBytes } from '../import-preview-token';
+import { ProductionOrderImportToken } from './production-order-import-token';
+import {
+  idSchema,
+  materialSchema,
+  orderSchema,
+} from './production-order-input.schema';
+import {
+  maxProductionOrderWorkbookBytes,
+  readProductionOrderWorkbook,
+} from './production-order-workbook';
 import {
   ProductionOrdersService,
   productionOrderPageSize,
 } from './production-orders.service';
 
-const idSchema = z.number().int().positive().max(2147483647);
 const pageSchema = z.coerce
   .number()
   .int()
   .min(1)
   .max(Math.floor(2147483647 / productionOrderPageSize))
   .default(1);
-const optionalDate = z.iso
-  .date()
-  .refine((date) => date >= '1000-01-01')
-  .transform((date) => new Date(`${date}T00:00:00.000Z`))
-  .nullable()
-  .optional();
-const orderSchema = z.object({
-  item_id: idSchema,
-  order_code: z
-    .string()
-    .trim()
-    .max(191)
-    .nullable()
-    .transform((value) => value || null)
-    .optional(),
-  batch_number: z.string().trim().min(1).max(191),
-  batch_size: z
-    .string()
-    .trim()
-    .regex(/^\d{1,15}(?:[.,]\d{1,3})?$/)
-    .transform((size) => new Prisma.Decimal(size.replace(',', '.')))
-    .refine((size) => size.greaterThan(0)),
-  unit: z.string().trim().min(1).max(191),
-  production_date: optionalDate,
-  expiry_date: optionalDate,
-});
-
-const materialQuantity = z
-  .string()
-  .trim()
-  .regex(/^\d{1,12}(?:[.,]\d{1,6})?$/)
-  .transform((quantity) => new Prisma.Decimal(quantity.replace(',', '.')));
-const materialSchema = z.object({
-  material_name: z.string().trim().min(1).max(191),
-  batch_number: z
-    .string()
-    .trim()
-    .max(191)
-    .transform((value) => value || null),
-  planned_quantity: materialQuantity,
-  actual_issued_quantity: materialQuantity.nullable(),
-  unit: z.string().trim().min(1).max(191),
-  expiry_date: optionalDate,
-  notes: z
-    .string()
-    .trim()
-    .max(4000)
-    .transform((value) => value || null),
-});
-
 function parseOrderId(value: string) {
   const id = idSchema.safeParse(Number(value));
   if (!id.success) throw new BadRequestException('Invalid production order ID');
@@ -104,6 +68,7 @@ export class ProductionOrdersController {
   constructor(
     private readonly auth: AuthService,
     private readonly orders: ProductionOrdersService,
+    private readonly importToken: ProductionOrderImportToken,
   ) {}
 
   @Get()
@@ -165,6 +130,85 @@ export class ProductionOrdersController {
   ) {
     const actorId = await this.auth.getSessionUserId(authorization);
     return this.orders.save(actorId, parseOrder(body));
+  }
+
+  @Post('import/preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Xem trước lệnh sản xuất và phiếu cân từ Excel' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: maxProductionOrderWorkbookBytes + 1,
+        files: 1,
+        fields: 0,
+      },
+    }),
+  )
+  async previewImport(
+    @Headers('authorization') authorization: string | undefined,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    if (
+      !file?.size ||
+      file.size > maxProductionOrderWorkbookBytes ||
+      !/\.xlsx$/i.test(file.originalname)
+    ) {
+      throw new BadRequestException(
+        'Vui lòng chọn một tệp Excel .xlsx tối đa 2 MB.',
+      );
+    }
+    const workbook = await readProductionOrderWorkbook(file.buffer);
+    const preview = await this.orders.previewWorkbook(workbook);
+    return {
+      ...preview,
+      token: preview.blockedReason
+        ? null
+        : this.importToken.issue(
+            actorId,
+            workbook,
+            JSON.stringify(preview.order),
+          ),
+    };
+  }
+
+  @Post('import')
+  @ApiOperation({
+    summary: 'Xác nhận nhập lệnh sản xuất và phiếu cân đã xem trước',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['token'],
+      properties: { token: { type: 'string' } },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        files: 0,
+        fields: 1,
+        fieldSize: maxImportPreviewTokenBytes,
+      },
+    }),
+  )
+  async confirmImport(
+    @Headers('authorization') authorization: string | undefined,
+    @Body('token') token: unknown,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const { workbook, expectedOrder } = this.importToken.verify(actorId, token);
+    return this.orders.importWorkbook(actorId, workbook, expectedOrder);
   }
 
   @Patch(':id')

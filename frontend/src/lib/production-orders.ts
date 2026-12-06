@@ -32,7 +32,7 @@ export const productionOrderListSchema = z.object({
 });
 
 const materialQuantity = z.string().regex(/^\d+(?:\.\d{1,6})?$/);
-export const productionOrderMaterialsSchema = z.array(z.object({
+const productionOrderMaterialSchema = z.object({
   id: z.number().int().positive(),
   material_name: z.string(),
   batch_number: z.string().nullable(),
@@ -41,13 +41,31 @@ export const productionOrderMaterialsSchema = z.array(z.object({
   unit: z.string(),
   expiry_date: z.iso.date().nullable(),
   notes: z.string().nullable(),
-}));
+});
+export const productionOrderMaterialsSchema = z.array(productionOrderMaterialSchema);
+
+export const productionOrderImportPreviewSchema = z.object({
+  token: z.string().min(1).nullable(),
+  blockedReason: z.string().nullable(),
+  order: productionOrderSchema.pick({
+    id: true, order_code: true, batch_number: true, batch_size: true, unit: true,
+    production_date: true, expiry_date: true,
+  }).extend({
+    id: z.number().int().positive().nullable(),
+    product_code: z.string(),
+    product_name: z.string(),
+    product_type: z.enum(["BTP", "TP"]).nullable(),
+  }),
+  materials: z.array(productionOrderMaterialSchema.omit({ id: true })).min(1),
+});
+
+export type ProductionOrderImportPreview = z.infer<typeof productionOrderImportPreviewSchema>;
 
 export type ProductionOrder = z.infer<typeof productionOrderSchema>;
 export type OrderProduct = z.infer<typeof productSchema>;
 export type OrderProductPage = { items: OrderProduct[]; hasMore: boolean };
 
-export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit" | "materials") {
+export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit" | "materials" | "import") {
   const query = new URLSearchParams();
   if (page > 1) query.set("page", String(page));
   if (id !== undefined) query.set("order", String(id));
@@ -55,7 +73,7 @@ export function productionOrdersHref(page: number, id?: number, view?: "new" | "
   return query.size ? `/?${query}` : "/";
 }
 
-export async function fetchProductionOrders(path: "" | `?${string}` | `/${number}` | `/${number}/materials`, init?: RequestInit) {
+export async function fetchProductionOrders(path: "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/materials`, init?: RequestInit) {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) redirect("/login");
   const headers = new Headers(init?.headers);

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -8,10 +9,12 @@ import {
 import {
   ItemType,
   Prisma,
+  type Items,
   type ProductionOrderMaterials,
 } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
+import type { ProductionOrderWorkbook } from './production-order-workbook';
 
 export const productionOrderPageSize = 50;
 
@@ -54,12 +57,17 @@ function dateOnly(value: Date | null) {
   return value?.toISOString().slice(0, 10) ?? null;
 }
 
-function serializeMaterial(material: ProductionOrderMaterials) {
+function serializeMaterial<
+  T extends Pick<
+    ProductionOrderMaterials,
+    'planned_quantity' | 'actual_issued_quantity'
+  > & { expiry_date?: Date | null },
+>(material: T) {
   return {
     ...material,
     planned_quantity: material.planned_quantity.toFixed(),
     actual_issued_quantity: material.actual_issued_quantity?.toFixed() ?? null,
-    expiry_date: dateOnly(material.expiry_date),
+    expiry_date: dateOnly(material.expiry_date ?? null),
   };
 }
 
@@ -159,33 +167,222 @@ export class ProductionOrdersService {
     });
   }
 
-  async save(actorId: number, data: OrderInput, id?: number) {
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        if (id === undefined) {
-          validateDates(data.production_date ?? null, data.expiry_date ?? null);
-          const actor = await tx.users.findUnique({
-            where: { id: actorId },
-            select: { username: true, name: true },
-          });
-          if (!actor) throw new UnauthorizedException();
-          const order = await tx.productionOrders.create({
+  async previewWorkbook(workbook: ProductionOrderWorkbook) {
+    const { summary, blockedReason } = await this.planWorkbookImport(
+      this.prisma,
+      workbook,
+      false,
+    );
+    return {
+      order: summary,
+      materials: workbook.materials.map(serializeMaterial),
+      blockedReason,
+    };
+  }
+
+  async importWorkbook(
+    actorId: number,
+    workbook: ProductionOrderWorkbook,
+    expectedOrder: string,
+  ) {
+    const { materials } = workbook;
+    return this.prisma.$transaction(
+      async (tx) => {
+        const { previous, data, summary } = await this.planWorkbookImport(
+          tx,
+          workbook,
+          true,
+        );
+        if (JSON.stringify(summary) !== expectedOrder) {
+          throw new ConflictException(
+            'Thông tin lệnh đã thay đổi. Hãy tải lại tệp để xem trước.',
+          );
+        }
+        let saved: Order;
+        if (!previous) {
+          saved = await this.createOrder(tx, actorId, data);
+        } else {
+          saved = await tx.productionOrders.update({
+            where: { id: previous.id },
             data: {
-              ...data,
-              creator_id: actorId,
-              creator_name: actor.name || actor.username,
+              order_code: data.order_code,
+              production_date: data.production_date,
+              expiry_date: data.expiry_date,
             },
             select: orderSelect,
           });
           await writeAuditLog(tx, {
             actorId,
             entityType: 'production_orders',
-            entityId: order.id,
-            entityName: order.batch_number,
-            action: 'CREATE',
-            newValues: auditValues(order),
+            entityId: saved.id,
+            entityName: saved.batch_number,
+            action: 'UPDATE',
+            oldValues: auditValues(previous),
+            newValues: auditValues(saved),
           });
-          return serializeOrder(order);
+        }
+        await tx.productionOrderMaterials.createMany({
+          data: materials.map((material) => ({
+            ...material,
+            production_order_id: saved.id,
+          })),
+        });
+        await writeAuditLog(tx, {
+          actorId,
+          entityType: 'production_order_materials',
+          entityId: saved.id,
+          entityName: saved.batch_number,
+          action: 'CREATE',
+          newValues: {
+            production_order_id: saved.id,
+            material_count: materials.length,
+          },
+        });
+        return { id: saved.id, materialCount: materials.length };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
+  private async planWorkbookImport(
+    tx: Prisma.TransactionClient,
+    workbook: ProductionOrderWorkbook,
+    lock: boolean,
+  ) {
+    const { productCode, productName, itemType, order } = workbook;
+    // A confirmation reads the product while locking it against competing imports.
+    const items = lock
+      ? await tx.$queryRaw<
+          Pick<Items, 'id' | 'item_type' | 'item_name' | 'unit'>[]
+        >`
+          SELECT id, item_type, item_name, unit FROM items WHERE item_code = ${productCode} FOR UPDATE
+        `
+      : await tx.items.findMany({
+          where: { item_code: productCode },
+          select: { id: true, item_type: true, item_name: true, unit: true },
+        });
+    if (!items.length)
+      throw new NotFoundException(
+        `Mã sản phẩm ${productCode} chưa có trong danh mục hàng hoá.`,
+      );
+
+    const normalizedName = (value: string) =>
+      value.normalize().trim().toLocaleLowerCase('vi').replace(/\s+/g, ' ');
+    const nameMatches = items.filter(
+      (item) => normalizedName(item.item_name) === normalizedName(productName),
+    );
+    const candidates = nameMatches.length ? nameMatches : items;
+    const product =
+      candidates.length === 1
+        ? candidates[0]
+        : candidates.find((item) => item.item_type === itemType);
+    if (!product)
+      throw new ConflictException(
+        `Mã sản phẩm ${productCode} có nhiều loại hàng hoá. Kiểm tra tên và loại sản phẩm trong file.`,
+      );
+
+    const unit = order.unit || product.unit;
+    if (!unit)
+      throw new BadRequestException(
+        'Chưa có đơn vị tính cho cỡ lô ở ô C11 hoặc trong danh mục hàng hoá.',
+      );
+    const matching = await tx.productionOrders.findMany({
+      where: {
+        item_id: product.id,
+        batch_number: order.batch_number,
+        OR: [{ order_code: order.order_code }, { order_code: null }],
+      },
+      select: { id: true, order_code: true },
+    });
+    const coded = matching.filter(({ order_code }) => order_code !== null);
+    const candidatesForImport = coded.length ? coded : matching;
+    if (candidatesForImport.length > 1)
+      throw new ConflictException(
+        'Có nhiều lệnh khớp với tệp. Kiểm tra mã lệnh và số lô trước khi tải lại.',
+      );
+    const existingId = candidatesForImport[0]?.id;
+    const previous =
+      existingId === undefined
+        ? null
+        : lock
+          ? await this.lockOrder(tx, existingId)
+          : await tx.productionOrders.findUnique({
+              where: { id: existingId },
+              select: orderSelect,
+            });
+    if (existingId !== undefined && !previous) {
+      throw new NotFoundException('Lệnh sản xuất không còn tồn tại.');
+    }
+    let blockedReason: string | null = null;
+    if (previous) {
+      if (
+        previous.item_id !== product.id ||
+        previous.batch_number !== order.batch_number ||
+        (previous.order_code !== null &&
+          previous.order_code !== order.order_code) ||
+        !previous.batch_size.equals(order.batch_size) ||
+        normalizedName(previous.unit) !== normalizedName(unit)
+      ) {
+        throw new ConflictException(
+          'Lệnh hiện có khác thông tin trong tệp. Kiểm tra mã lệnh, số lô, cỡ lô và đơn vị.',
+        );
+      }
+      if (
+        await tx.productionOrderMaterials.count({
+          where: { production_order_id: existingId },
+        })
+      ) {
+        blockedReason =
+          'Lệnh này đã có nguyên liệu trong Phiếu cân. Không thể nhập lại.';
+        if (lock) throw new ConflictException(blockedReason);
+      }
+      if (
+        (order.production_date &&
+          previous.production_date &&
+          dateOnly(order.production_date) !==
+            dateOnly(previous.production_date)) ||
+        (order.expiry_date &&
+          previous.expiry_date &&
+          dateOnly(order.expiry_date) !== dateOnly(previous.expiry_date))
+      ) {
+        throw new ConflictException(
+          'Ngày sản xuất hoặc hạn sử dụng trong tệp khác với lệnh hiện có.',
+        );
+      }
+    }
+    const productionDate =
+      previous?.production_date ?? order.production_date ?? null;
+    const expiryDate = previous?.expiry_date ?? order.expiry_date ?? null;
+    validateDates(productionDate, expiryDate);
+    const summary = {
+      id: previous?.id ?? null,
+      product_code: productCode,
+      product_name: product.item_name,
+      product_type:
+        product.item_type === ItemType.UNCLASSIFIED ? null : product.item_type,
+      item_id: product.id,
+      order_code: order.order_code,
+      batch_number: order.batch_number,
+      batch_size: order.batch_size.toFixed(),
+      unit: previous?.unit ?? unit,
+      production_date: dateOnly(productionDate),
+      expiry_date: dateOnly(expiryDate),
+    };
+    const data = {
+      ...order,
+      unit,
+      item_id: product.id,
+      production_date: productionDate,
+      expiry_date: expiryDate,
+    };
+    return { previous, data, summary, blockedReason };
+  }
+
+  async save(actorId: number, data: OrderInput, id?: number) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        if (id === undefined) {
+          return serializeOrder(await this.createOrder(tx, actorId, data));
         }
 
         const previous = await this.lockOrder(tx, id);
@@ -238,6 +435,36 @@ export class ProductionOrdersService {
       }
       throw error;
     }
+  }
+
+  private async createOrder(
+    tx: Prisma.TransactionClient,
+    actorId: number,
+    data: OrderInput,
+  ) {
+    validateDates(data.production_date ?? null, data.expiry_date ?? null);
+    const actor = await tx.users.findUnique({
+      where: { id: actorId },
+      select: { username: true, name: true },
+    });
+    if (!actor) throw new UnauthorizedException();
+    const order = await tx.productionOrders.create({
+      data: {
+        ...data,
+        creator_id: actorId,
+        creator_name: actor.name || actor.username,
+      },
+      select: orderSelect,
+    });
+    await writeAuditLog(tx, {
+      actorId,
+      entityType: 'production_orders',
+      entityId: order.id,
+      entityName: order.batch_number,
+      action: 'CREATE',
+      newValues: auditValues(order),
+    });
+    return order;
   }
 
   async delete(actorId: number, id: number) {

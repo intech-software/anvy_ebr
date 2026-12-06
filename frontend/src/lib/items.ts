@@ -21,7 +21,27 @@ export const itemListSchema = z.object({
   hasMore: z.boolean(),
 });
 
-export async function fetchItems(path: "" | `?${string}` | `/${number}` | "/template" | "/import", init?: RequestInit) {
+export const itemImportPreviewSchema = z.object({
+  token: z.string().min(1).nullable(),
+  rows: z.array(z.object({
+    number: z.number().int().min(2),
+    status: z.enum(["eligible", "duplicate", "invalid"]),
+    message: z.string().nullable(),
+    values: z.object({
+      item_type: z.string(),
+      item_code: z.string(),
+      item_name: z.string(),
+      unit: z.string(),
+      packaging_spec: z.string(),
+      carton_size: z.string(),
+      shelf_life_months: z.string(),
+    }),
+  })).min(1),
+});
+
+export type ItemImportPreview = z.infer<typeof itemImportPreviewSchema>;
+
+export async function fetchItems(path: "" | `?${string}` | `/${number}` | "/template" | "/import" | "/import/preview", init?: RequestInit) {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) redirect("/login");
 

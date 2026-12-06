@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { fetchItems, itemSchema } from "@/lib/items";
+import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
   const rawMonths = formData.get("shelf_life_months");
@@ -53,9 +53,7 @@ export async function deleteItem(id: number, listPage: number) {
   redirect(listPage > 1 ? `/items?page=${listPage}` : "/items");
 }
 
-type ImportState =
-  | { status: "success"; count: number }
-  | { status: "error"; message: string; errors?: { row: number; message: string }[] };
+type ImportError = { status: "error"; message: string; errors?: { row: number; message: string }[] };
 
 const importErrorSchema = z.object({
   message: z.string(),
@@ -63,7 +61,16 @@ const importErrorSchema = z.object({
 });
 const importResultSchema = z.object({ count: z.number().int().positive() });
 
-export async function importItems(_previous: ImportState | null, data: FormData): Promise<ImportState> {
+function readImportError(response: Response | null, payload: unknown, fallback: string): ImportError {
+  if (response?.status === 400 || response?.status === 409) {
+    const result = importErrorSchema.safeParse(payload);
+    if (result.success) return { status: "error", ...result.data };
+  }
+  if (response?.status === 413) return { status: "error", message: "Dữ liệu tải lên vượt quá dung lượng cho phép." };
+  return { status: "error", message: fallback };
+}
+
+export async function previewItems(data: FormData): Promise<{ status: "preview"; preview: ItemImportPreview } | ImportError> {
   const file = data.get("file");
   if (!(file instanceof File) || !file.size || !/\.xlsx$/i.test(file.name)) {
     return { status: "error", message: "Vui lòng chọn một tệp Excel .xlsx." };
@@ -73,7 +80,20 @@ export async function importItems(_previous: ImportState | null, data: FormData)
   }
   const upload = new FormData();
   upload.set("file", file);
-  const response = await fetchItems("/import", { method: "POST", body: upload });
+  const response = await fetchItems("/import/preview", { method: "POST", body: upload, signal: AbortSignal.timeout(30_000) });
+  const payload: unknown = await response?.json().catch(() => null);
+  const result = itemImportPreviewSchema.safeParse(payload);
+  if (response?.ok && result.success) return { status: "preview", preview: result.data };
+  return readImportError(response, payload, "Không thể tạo bản xem trước danh mục hàng hoá. Vui lòng thử lại.");
+}
+
+export async function confirmItemsImport(token: string): Promise<{ status: "success"; count: number } | ImportError> {
+  if (typeof token !== "string" || !token || token.length > 16 * 1024 * 1024) {
+    return { status: "error", message: "Bản xem trước không hợp lệ. Hãy tải lại tệp." };
+  }
+  const upload = new FormData();
+  upload.set("token", token);
+  const response = await fetchItems("/import", { method: "POST", body: upload, signal: AbortSignal.timeout(45_000) });
   const payload: unknown = await response?.json().catch(() => null);
   if (response?.ok) {
     const result = importResultSchema.safeParse(payload);
@@ -82,12 +102,5 @@ export async function importItems(_previous: ImportState | null, data: FormData)
       return { status: "success", count: result.data.count };
     }
   }
-  if (response?.status === 400 || response?.status === 409) {
-    const result = importErrorSchema.safeParse(payload);
-    if (result.success) return { status: "error", ...result.data };
-  }
-  if (response?.status === 413) {
-    return { status: "error", message: "Tệp Excel phải có dung lượng tối đa 2 MB." };
-  }
-  return { status: "error", message: "Không thể nhập danh mục hàng hoá. Vui lòng thử lại." };
+  return readImportError(response, payload, "Không thể nhập danh mục hàng hoá. Vui lòng thử lại.");
 }

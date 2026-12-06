@@ -1,7 +1,6 @@
-import { ChevronRight, FileText, Upload, X } from "lucide-react";
+import { ChevronRight, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
-import { Button } from "@/components/ui/button";
 import {
   fetchProductionOrders,
   productionOrderListSchema,
@@ -12,7 +11,9 @@ import {
 } from "@/lib/production-orders";
 import { searchOrderProducts } from "./production-orders/actions";
 import { MaterialDialog } from "./production-orders/material-dialog";
+import { formatBatchSize, MaterialsTable, OrderDate } from "./production-orders/materials-table";
 import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
+import { OrderImportDialog } from "./production-orders/order-import-dialog";
 
 const groupDateFormatter = new Intl.DateTimeFormat("vi-VN", {
   day: "numeric",
@@ -20,21 +21,6 @@ const groupDateFormatter = new Intl.DateTimeFormat("vi-VN", {
   year: "numeric",
   timeZone: "Asia/Ho_Chi_Minh",
 });
-const numberFormatter = new Intl.NumberFormat("vi-VN");
-
-function formatBatchSize(value: string) {
-  const [integer, fraction] = value.split(".");
-  const whole = numberFormatter.format(BigInt(integer));
-  if (!fraction) return whole;
-  return `${integer === "-0" ? "-" : ""}${whole},${fraction}`;
-}
-
-function OrderDate({ value }: { value: string | null }) {
-  if (!value) return "—";
-  const [year, month, day] = value.split("-");
-  return <time dateTime={value}>{day}/{month}/{year}</time>;
-}
-
 function ProductLink({ item }: { item: ProductionOrder["item"] }) {
   return (
     <>
@@ -79,14 +65,11 @@ export default async function Home({
         Lệnh sản xuất
       </h1>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          aria-label="Tải lên"
-          disabled
-          className="size-8 border border-gray-200 bg-white p-0 text-slate-900 shadow-xs hover:bg-white has-[>svg]:px-0"
-        >
-          <Upload aria-hidden="true" className="size-3.5" />
-        </Button>
+        <OrderImportDialog
+          open={view === "import"}
+          openHref={productionOrdersHref(page, selectedId, "import")}
+          closeHref={detailHref}
+        />
         <OrderDialog
           listPage={page}
           initialProducts={products}
@@ -279,7 +262,6 @@ function OrderMaterials({ order, materials, closeHref }: {
   materials: ReturnType<typeof productionOrderMaterialsSchema.parse> | undefined;
   closeHref?: string;
 }) {
-  const cellClass = "px-3 py-2 align-top";
   return (
     <article aria-labelledby="weighing-sheet-title" className={`mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md ${closeHref ? "" : "mt-4"}`}>
       <header className={`flex flex-wrap justify-between gap-2 ${closeHref ? "items-start border-b border-gray-200 pb-4" : "items-center"}`}>
@@ -312,30 +294,7 @@ function OrderMaterials({ order, materials, closeHref }: {
           {materials ? "Chưa có nguyên liệu trong phiếu cân." : "Không thể tải nguyên liệu trong phiếu cân."}
         </p>
       ) : (
-        <div className="mt-4 overflow-x-auto">
-          <table aria-label="Nguyên liệu trong phiếu cân" className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-gray-50">
-              <tr>
-                {["Tên nguyên liệu", "Số lô", "Số lượng định mức", "Số lượng thực xuất", "Đơn vị", "Hạn sử dụng", "Ghi chú"].map((label) => (
-                  <th key={label} scope="col" className={cellClass}>{label}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {materials.map((material) => (
-                <tr key={material.id} className="border-b border-gray-200">
-                  <td className={`${cellClass} wrap-anywhere`}>{material.material_name}</td>
-                  <td className={`${cellClass} wrap-anywhere`}>{material.batch_number ?? "—"}</td>
-                  <td className={`${cellClass} text-right tabular-nums`}>{formatBatchSize(material.planned_quantity)}</td>
-                  <td className={`${cellClass} text-right tabular-nums`}>{material.actual_issued_quantity === null ? "—" : formatBatchSize(material.actual_issued_quantity)}</td>
-                  <td className={`${cellClass} wrap-anywhere`}>{material.unit}</td>
-                  <td className={`${cellClass} whitespace-nowrap`}><OrderDate value={material.expiry_date} /></td>
-                  <td className={`${cellClass} whitespace-pre-wrap wrap-anywhere`}>{material.notes ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <MaterialsTable materials={materials} />
       )}
     </article>
   );

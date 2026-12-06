@@ -17,6 +17,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
@@ -37,6 +38,10 @@ import {
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import {
+  ImportPreviewToken,
+  maxImportPreviewTokenBytes,
+} from '../import-preview-token';
+import {
   ItemListResponse,
   ItemRequest,
   ItemResponse,
@@ -47,6 +52,7 @@ import {
   createItemsWorkbook,
   itemsWorkbookMime,
   maxItemsWorkbookBytes,
+  maxItemsWorkbookRows,
   readItemsWorkbook,
 } from './items-workbook';
 import { ItemsService, itemPageSize } from './items.service';
@@ -63,16 +69,28 @@ const filtersSchema = z.object({
     .default(1),
 });
 
+const importTokenSchema = z.object({
+  rows: z
+    .array(z.object({ number: z.number().int().min(2), item: itemInputSchema }))
+    .min(1)
+    .max(maxItemsWorkbookRows),
+});
+
 @Controller('items')
 @UseGuards(ItemSessionGuard)
 @ApiTags('Danh mục hàng hoá')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({ description: 'Phiên đăng nhập không hợp lệ.' })
 export class ItemsController {
+  private readonly importToken: ImportPreviewToken;
+
   constructor(
     private readonly items: ItemsService,
     private readonly auth: AuthService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.importToken = new ImportPreviewToken(config, 'items');
+  }
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -124,8 +142,10 @@ export class ItemsController {
     });
   }
 
-  @Post('import')
-  @ApiOperation({ summary: 'Nhập danh mục hàng hoá từ Excel' })
+  @Post('import/preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Xem trước danh mục hàng hoá từ Excel' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -139,15 +159,62 @@ export class ItemsController {
       limits: { fileSize: maxItemsWorkbookBytes + 1, files: 1, fields: 0 },
     }),
   )
-  async importWorkbook(
+  async previewWorkbook(
     @Headers('authorization') authorization: string | undefined,
     @UploadedFile() file?: Express.Multer.File,
   ) {
-    if (!file?.size || !/\.xlsx$/i.test(file.originalname)) {
-      throw new BadRequestException('Vui lòng chọn một tệp Excel .xlsx.');
+    if (
+      !file?.size ||
+      file.size > maxItemsWorkbookBytes ||
+      !/\.xlsx$/i.test(file.originalname)
+    ) {
+      throw new BadRequestException(
+        'Vui lòng chọn một tệp Excel .xlsx tối đa 2 MB.',
+      );
     }
     const actorId = await this.auth.getSessionUserId(authorization);
-    return this.items.importRows(actorId, await readItemsWorkbook(file.buffer));
+    const { preview, eligible } = await this.items.previewImport(
+      await readItemsWorkbook(file.buffer),
+    );
+    const token = eligible.length
+      ? this.importToken.issue(actorId, {
+          rows: eligible.map(({ number, item }) => ({
+            number,
+            item: {
+              ...item,
+              item_type:
+                item.item_type === 'UNCLASSIFIED' ? null : item.item_type,
+            },
+          })),
+        })
+      : null;
+    return { rows: preview, token };
+  }
+
+  @Post('import')
+  @ApiOperation({ summary: 'Xác nhận nhập các hàng hoá hợp lệ đã xem trước' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['token'],
+      properties: { token: { type: 'string' } },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { files: 0, fields: 1, fieldSize: maxImportPreviewTokenBytes },
+    }),
+  )
+  async importWorkbook(
+    @Headers('authorization') authorization: string | undefined,
+    @Body('token') token: unknown,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    return this.items.importRows(
+      actorId,
+      this.importToken.verify(actorId, token, importTokenSchema).rows,
+    );
   }
 
   @Get(':id')

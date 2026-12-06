@@ -2,8 +2,52 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { fetchItems, itemListSchema } from "@/lib/items";
-import { fetchProductionOrders, productionOrdersHref, productionOrderSchema, type OrderProductPage } from "@/lib/production-orders";
+import { fetchProductionOrders, productionOrdersHref, productionOrderSchema, productionOrderImportPreviewSchema, type ProductionOrderImportPreview, type OrderProductPage } from "@/lib/production-orders";
+
+const importResultSchema = z.object({ id: z.number().int().positive(), materialCount: z.number().int().positive() });
+const importErrorSchema = z.object({ message: z.string() });
+
+function readImportError(response: Response | null, body: unknown, fallback: string) {
+  if (response?.status === 413) return "Dữ liệu tải lên vượt quá dung lượng cho phép.";
+  if (response?.status === 422) return "Hạn sử dụng phải bằng hoặc sau ngày sản xuất.";
+  if (response && [400, 404, 409].includes(response.status)) {
+    const error = importErrorSchema.safeParse(body);
+    if (error.success) return error.data.message;
+  }
+  return fallback;
+}
+
+export async function previewProductionOrder(data: FormData): Promise<{ preview: ProductionOrderImportPreview | null; error: string }> {
+  const file = data.get("file");
+  if (!(file instanceof File) || !file.size || file.size > 2 * 1024 * 1024 || !/\.xlsx$/i.test(file.name)) {
+    return { preview: null, error: "Vui lòng chọn một tệp Excel .xlsx tối đa 2 MB." };
+  }
+  const upload = new FormData();
+  upload.set("file", file);
+  const response = await fetchProductionOrders("/import/preview", { method: "POST", body: upload, signal: AbortSignal.timeout(30_000) });
+  const body: unknown = await response?.json().catch(() => null);
+  const result = productionOrderImportPreviewSchema.safeParse(body);
+  if (response?.ok && result.success) return { preview: result.data, error: "" };
+  return { preview: null, error: readImportError(response, body, "Không thể tạo bản xem trước. Vui lòng thử lại.") };
+}
+
+export async function confirmProductionOrderImport(token: string) {
+  if (typeof token !== "string" || !token || token.length > 16 * 1024 * 1024) {
+    return "Bản xem trước không hợp lệ. Hãy tải lại tệp.";
+  }
+  const upload = new FormData();
+  upload.set("token", token);
+  const response = await fetchProductionOrders("/import", { method: "POST", body: upload, signal: AbortSignal.timeout(30_000) });
+  const body: unknown = await response?.json().catch(() => null);
+  if (response?.ok) {
+    const result = importResultSchema.safeParse(body);
+    if (result.success) redirect(productionOrdersHref(1, result.data.id));
+    return "Không thể xác nhận kết quả nhập lệnh sản xuất.";
+  }
+  return readImportError(response, body, "Không thể nhập lệnh sản xuất. Vui lòng thử lại.");
+}
 
 export async function searchOrderProducts(query: string, page: number): Promise<OrderProductPage | null> {
   if (typeof query !== "string" || !Number.isInteger(page) || page < 1 || page > 42_949_672) return null;

@@ -1,12 +1,13 @@
 import {
   ConflictException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { ItemType, Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
-import type { ItemWorkbookRow } from './items-workbook';
+import type { ItemWorkbookPreviewRow, ItemWorkbookRow } from './items-workbook';
 
 export const itemPageSize = 50;
 
@@ -127,7 +128,8 @@ export class ItemsService {
               error.code === 'P2002'
             ) {
               throw new ConflictException({
-                message: 'Tệp có mã hàng trùng với cùng loại hàng hoá.',
+                message:
+                  'Danh mục đã thay đổi sau khi xem trước. Hãy tải lại tệp để kiểm tra mã hàng trùng.',
                 errors: [
                   {
                     row: number,
@@ -143,6 +145,68 @@ export class ItemsService {
       },
       { timeout: 30_000 },
     );
+  }
+
+  async previewImport(rows: ItemWorkbookPreviewRow[]) {
+    const candidates = rows.flatMap(({ number, item }) =>
+      item
+        ? [
+            Prisma.sql`
+      SELECT CAST(${number} AS UNSIGNED) AS source_row,
+             CAST(${item.item_code} AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS item_code,
+             CAST(${item.item_type ?? ItemType.UNCLASSIFIED} AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS item_type
+    `,
+          ]
+        : [],
+    );
+    // Match the database collation used by the unique code and type index.
+    const matches = candidates.length
+      ? await this.prisma.$queryRaw<
+          {
+            source_row: bigint | number;
+            file_count: bigint | number;
+            existing_id: number | null;
+          }[]
+        >`
+      SELECT uploaded.source_row,
+             COUNT(*) OVER (PARTITION BY uploaded.item_code, uploaded.item_type) AS file_count,
+             items.id AS existing_id
+      FROM (${Prisma.join(candidates, ' UNION ALL ')}) AS uploaded
+      LEFT JOIN items ON items.item_code = uploaded.item_code AND items.item_type = uploaded.item_type
+    `
+      : [];
+    const byRow = new Map(
+      matches.map((match) => [Number(match.source_row), match]),
+    );
+    const eligible: ItemWorkbookRow[] = [];
+    const preview = rows.map(({ number, item, error, values }) => {
+      if (!item)
+        return { number, values, status: 'invalid' as const, message: error };
+      const match = byRow.get(number);
+      if (!match)
+        throw new InternalServerErrorException(
+          'Không thể kiểm tra mã hàng trong tệp.',
+        );
+      const duplicateInCatalog = match.existing_id !== null;
+      const duplicateInFile = Number(match.file_count) > 1;
+      if (duplicateInCatalog || duplicateInFile) {
+        const reasons = [
+          duplicateInCatalog ? 'Mã và loại hàng đã có trong danh mục.' : '',
+          duplicateInFile
+            ? 'Mã và loại hàng xuất hiện nhiều lần trong tệp.'
+            : '',
+        ];
+        return {
+          number,
+          values,
+          status: 'duplicate' as const,
+          message: reasons.filter(Boolean).join(' '),
+        };
+      }
+      eligible.push({ number, item });
+      return { number, values, status: 'eligible' as const, message: null };
+    });
+    return { preview, eligible };
   }
 
   private async createItem(

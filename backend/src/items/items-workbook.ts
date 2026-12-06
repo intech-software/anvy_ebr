@@ -6,7 +6,7 @@ import { itemInputSchema, type ItemInput } from './item-input.schema';
 export const itemsWorkbookMime =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const maxItemsWorkbookBytes = 2 * 1024 * 1024;
-const maxItemsWorkbookRows = 500;
+export const maxItemsWorkbookRows = 500;
 
 const columns = [
   { key: 'item_type', header: 'Loại hàng hoá', width: 18 },
@@ -22,6 +22,15 @@ export interface ItemWorkbookRow {
   number: number;
   item: ItemInput;
 }
+
+type WorkbookValues = Record<(typeof columns)[number]['key'], string>;
+
+export type ItemWorkbookPreviewRow = {
+  number: number;
+  values: WorkbookValues;
+} & (
+  { item: ItemInput; error?: undefined } | { item?: undefined; error: string }
+);
 
 export async function createItemsWorkbook() {
   const workbook = new Workbook();
@@ -88,8 +97,7 @@ export async function readItemsWorkbook(buffer: Buffer) {
     );
   }
 
-  const rows: ItemWorkbookRow[] = [];
-  const errors: { row: number; message: string }[] = [];
+  const rows: ItemWorkbookPreviewRow[] = [];
   sheet.eachRow((row, number) => {
     if (number === 1) return;
     const values = columns.map((_, index) =>
@@ -97,15 +105,29 @@ export async function readItemsWorkbook(buffer: Buffer) {
     );
     const extra = hasExtraCells(row);
     if (!extra && values.every((value) => value === '')) return;
-    if (rows.length + errors.length >= maxItemsWorkbookRows) {
+    if (rows.length >= maxItemsWorkbookRows) {
       throw new BadRequestException(
         `Mỗi tệp chỉ được nhập tối đa ${maxItemsWorkbookRows} dòng hàng hoá.`,
       );
     }
+    const display = {
+      number,
+      values: Object.fromEntries(
+        columns.map(({ key }, index) => [
+          key,
+          values[index]?.slice(0, 1000) ?? '',
+        ]),
+      ) as WorkbookValues,
+    };
     if (extra || values.includes(null)) {
-      errors.push({
-        row: number,
-        message: 'Chỉ nhập văn bản hoặc số vào các cột trong mẫu.',
+      const invalidColumns = columns
+        .filter((_, index) => values[index] === null)
+        .map(({ header }) => header);
+      rows.push({
+        ...display,
+        error: extra
+          ? 'Có dữ liệu ở ngoài các cột trong mẫu.'
+          : `Chỉ nhập văn bản hoặc số ở cột ${invalidColumns.join(', ')}.`,
       });
       return;
     }
@@ -124,21 +146,15 @@ export async function readItemsWorkbook(buffer: Buffer) {
       const labels = parsed.error.issues
         .map(({ path }) => columns.find(({ key }) => key === path[0])?.header)
         .filter(Boolean);
-      errors.push({
-        row: number,
-        message: `Kiểm tra giá trị ở cột ${labels.join(', ')}.`,
+      rows.push({
+        ...display,
+        error: `Kiểm tra giá trị ở cột ${labels.join(', ')}.`,
       });
       return;
     }
-    rows.push({ number, item: parsed.data });
+    rows.push({ ...display, item: parsed.data });
   });
 
-  if (errors.length) {
-    throw new BadRequestException({
-      message: 'Một số dòng có dữ liệu không hợp lệ.',
-      errors,
-    });
-  }
   if (!rows.length)
     throw new BadRequestException('Tệp Excel chưa có dòng hàng hoá nào.');
   return rows;
