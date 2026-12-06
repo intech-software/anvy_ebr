@@ -63,7 +63,7 @@ export default async function Home({
     fetchProductionOrders(`?page=${page}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating || editing ? searchOrderProducts("", 1) : null,
-    viewingMaterials ? fetchProductionOrders(`/${selectedId}/materials`) : null,
+    selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}/materials`),
   ]);
   const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
   const data = result.data;
@@ -164,7 +164,12 @@ export default async function Home({
                   </Link>
                 </div>
               </header>
-              {selected ? <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} /> : (
+              {selected ? (
+                <>
+                  <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} />
+                  <OrderMaterials key={selected.id} order={selected} materials={materials} />
+                </>
+              ) : (
                 <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
                   {detailResponse?.status === 404 ? "Lệnh sản xuất này không còn tồn tại." : "Không thể tải chi tiết lệnh sản xuất."}
                 </p>
@@ -272,22 +277,35 @@ function OrderDetail({ order, materialsHref }: { order: ProductionOrder; materia
 function OrderMaterials({ order, materials, closeHref }: {
   order: ProductionOrder;
   materials: ReturnType<typeof productionOrderMaterialsSchema.parse> | undefined;
-  closeHref: string;
+  closeHref?: string;
 }) {
   const cellClass = "px-3 py-2 align-top";
   return (
-    <article aria-labelledby="weighing-sheet-title" className="mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
-      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-gray-200 pb-4">
-        <div className="min-w-0">
-          <h2 id="weighing-sheet-title" className="text-2xl font-bold text-blue-600 sm:text-3xl">Phiếu cân</h2>
-          <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <MaterialDialog orderId={order.id} />
-          <Link href={closeHref} aria-label="Đóng phiếu cân" title="Đóng phiếu cân" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
-            <X aria-hidden="true" size={16} />
-          </Link>
-        </div>
+    <article aria-labelledby="weighing-sheet-title" className={`mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md ${closeHref ? "" : "mt-4"}`}>
+      <header className={`flex flex-wrap justify-between gap-2 ${closeHref ? "items-start border-b border-gray-200 pb-4" : "items-center"}`}>
+        {closeHref ? (
+          <div className="min-w-0">
+            <h2 id="weighing-sheet-title" className="text-2xl font-bold text-blue-600 sm:text-3xl">Phiếu cân</h2>
+            <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <h2 id="weighing-sheet-title" className="text-sm font-semibold">Phiếu cân</h2>
+            {materials && (
+              <span className="rounded-full bg-gray-200 px-3 py-1 text-sm font-semibold text-gray-700" aria-label={`${materials.length} dòng nguyên liệu`}>
+                {materials.length}
+              </span>
+            )}
+          </div>
+        )}
+        {closeHref && (
+          <div className="flex items-center gap-2">
+            <MaterialDialog orderId={order.id} />
+            <Link href={closeHref} aria-label="Đóng phiếu cân" title="Đóng phiếu cân" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+              <X aria-hidden="true" size={16} />
+            </Link>
+          </div>
+        )}
       </header>
       {!materials?.length ? (
         <p role={materials ? undefined : "alert"} className="mt-4 rounded-sm border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-600">
