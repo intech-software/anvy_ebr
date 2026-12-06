@@ -42,6 +42,7 @@ import { ItemsService, itemPageSize } from './items.service';
 
 const filtersSchema = z.object({
   q: z.string().trim().max(191).default(''),
+  name: z.string().trim().max(191).default(''),
   unit: z.string().trim().max(191).default(''),
   page: z.coerce
     .number()
@@ -91,6 +92,12 @@ export class ItemsController {
     required: false,
     type: String,
     description: 'Tìm theo mã hoặc tên hàng.',
+  })
+  @ApiQuery({
+    name: 'name',
+    required: false,
+    type: String,
+    description: 'Tìm theo tên hàng.',
   })
   @ApiQuery({
     name: 'unit',

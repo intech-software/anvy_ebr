@@ -38,7 +38,15 @@ export function OrderDialog({
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className={overlayClass} />
-        <Dialog.Content className={`${contentClass} max-w-[640px]`}>
+        <Dialog.Content
+          className={`${contentClass} max-w-[640px]`}
+          onEscapeKeyDown={(event) => {
+            // Let the combobox dismiss its own popup before closing the dialog.
+            if (event.target instanceof HTMLElement && event.target.closest('[role="dialog"]')?.querySelector('[role="combobox"][aria-expanded="true"]')) {
+              event.preventDefault();
+            }
+          }}
+        >
           <Dialog.Title className="mb-4 px-8 text-center text-lg font-semibold">
             {order ? "Sửa lệnh sản xuất" : "Thêm lệnh sản xuất"}
           </Dialog.Title>

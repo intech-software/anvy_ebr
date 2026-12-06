@@ -26,8 +26,19 @@ function serializeItem(item: Items) {
 export class ItemsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list({ q, unit, page }: { q: string; unit: string; page: number }) {
+  async list({
+    q,
+    name = '',
+    unit,
+    page,
+  }: {
+    q: string;
+    name?: string;
+    unit: string;
+    page: number;
+  }) {
     const keyword = q.replace(/[\\%_]/g, '\\$&');
+    const nameFilter = name.replace(/[\\%_]/g, '\\$&');
     const unitFilter = unit.replace(/[\\%_]/g, '\\$&');
     const items = await this.prisma.items.findMany({
       where: {
@@ -37,6 +48,7 @@ export class ItemsService {
               { item_name: { contains: keyword } },
             ]
           : undefined,
+        item_name: nameFilter ? { contains: nameFilter } : undefined,
         unit: unitFilter ? { contains: unitFilter } : undefined,
       },
       orderBy: [{ item_code: 'asc' }, { id: 'asc' }],
