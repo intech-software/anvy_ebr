@@ -28,8 +28,8 @@ export function AddItemDialog({
       <div className="flex flex-wrap items-center justify-end gap-2">
         {created && <span role="status" className="text-sm text-green-700">Đã thêm hàng hoá.</span>}
         <Dialog.Trigger asChild>
-          <Button type="button">
-            <Plus aria-hidden="true" size={16} />
+          <Button type="button" className="h-8 gap-1.5 px-2.5 py-0 text-xs has-[>svg]:px-2.5">
+            <Plus aria-hidden="true" className="size-3.5" />
             Thêm mới
           </Button>
         </Dialog.Trigger>

@@ -134,10 +134,26 @@ export class ProductionOrdersService {
   async listMaterials(id: number) {
     const order = await this.prisma.productionOrders.findUnique({
       where: { id },
-      select: { materials: { orderBy: { id: 'asc' } } },
+      select: {
+        materials: {
+          orderBy: { id: 'asc' },
+          include: {
+            _count: { select: { weighingPhotos: true } },
+            weighingPhotos: {
+              select: { id: true },
+              orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+              take: 2,
+            },
+          },
+        },
+      },
     });
     if (!order) throw new NotFoundException('Production order not found');
-    return order.materials.map(serializeMaterial);
+    return order.materials.map(({ _count, weighingPhotos, ...material }) => ({
+      ...serializeMaterial(material),
+      photo_count: _count.weighingPhotos,
+      photo_previews: weighingPhotos,
+    }));
   }
 
   async createMaterial(

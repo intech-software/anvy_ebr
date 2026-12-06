@@ -2,18 +2,19 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import sharp from 'sharp';
 import { PrismaService } from '../prisma.service';
 
-export const maxWeighingPhotos = 8;
-export const maxWeighingPhotoBytes = 6 * 1024 * 1024;
-const maxWeighingUploadBytes = 20 * 1024 * 1024;
+export const maxWeighingPhotos = 20;
+export const maxWeighingPhotoBytes = 20 * 1024 * 1024;
 const photoSummary = {
   id: true,
   weighing_id: true,
   created_at: true,
+  photographer_name: true,
 } satisfies Prisma.ProductionOrderWeighingPhotosSelect;
 
 @Injectable()
@@ -41,17 +42,16 @@ export class WeighingPhotosService {
     orderId: number,
     materialId: number,
     weighingId: string,
+    photographerId: number,
     files: Express.Multer.File[],
   ) {
     if (
       !files.length ||
       files.length > maxWeighingPhotos ||
-      files.some((file) => !file.size || file.size > maxWeighingPhotoBytes) ||
-      files.reduce((total, file) => total + file.size, 0) >
-        maxWeighingUploadBytes
+      files.some((file) => !file.size || file.size > maxWeighingPhotoBytes)
     ) {
       throw new BadRequestException(
-        'Chọn tối đa 8 ảnh, mỗi ảnh tối đa 6 MB và tổng dung lượng tối đa 20 MB.',
+        'Chọn tối đa 20 ảnh, mỗi ảnh không vượt quá 20 MB.',
       );
     }
     const material = await this.prisma.productionOrderMaterials.findUnique({
@@ -66,7 +66,7 @@ export class WeighingPhotosService {
     const photos: Buffer[] = [];
     for (const file of files) {
       try {
-        const image = sharp(file.buffer, { limitInputPixels: 50_000_000 });
+        const image = sharp(file.path, { limitInputPixels: 50_000_000 });
         const { format } = await image.metadata();
         if (format !== 'jpeg' && format !== 'png' && format !== 'webp') {
           throw new Error('Unsupported photo format');
@@ -98,6 +98,11 @@ export class WeighingPhotosService {
       `;
         if (!locked)
           throw new NotFoundException('Nguyên liệu không còn tồn tại.');
+        const photographer = await tx.users.findUnique({
+          where: { id: photographerId },
+          select: { name: true, username: true },
+        });
+        if (!photographer) throw new UnauthorizedException();
 
         // A retry from the same form should return the original weighing instead of creating another.
         const previous = await tx.productionOrderWeighingPhotos.findMany({
@@ -114,6 +119,9 @@ export class WeighingPhotosService {
                 material_id: materialId,
                 weighing_id: weighingId,
                 created_at: createdAt,
+                photographer_id: photographerId,
+                photographer_name:
+                  photographer.name?.trim() || photographer.username,
                 photo_data: new Uint8Array(photo),
               },
               select: photoSummary,

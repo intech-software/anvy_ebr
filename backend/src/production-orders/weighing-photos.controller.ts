@@ -1,18 +1,25 @@
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import {
   BadRequestException,
   Body,
+  CanActivate,
   Controller,
+  ExecutionContext,
   Get,
   Header,
   Headers,
+  Injectable,
   Param,
   Post,
   StreamableFile,
   UploadedFiles,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import { idSchema } from './production-order-input.schema';
@@ -21,6 +28,17 @@ import {
   maxWeighingPhotos,
   WeighingPhotosService,
 } from './weighing-photos.service';
+
+@Injectable()
+export class WeighingPhotoUploadGuard implements CanActivate {
+  constructor(private readonly auth: AuthService) {}
+
+  async canActivate(context: ExecutionContext) {
+    const request = context.switchToHttp().getRequest<Request>();
+    await this.auth.getSessionUser(request.headers.authorization);
+    return true;
+  }
+}
 
 function parseId(value: string) {
   const id = idSchema.safeParse(Number(value));
@@ -50,6 +68,7 @@ export class WeighingPhotosController {
   }
 
   @Post()
+  @UseGuards(WeighingPhotoUploadGuard)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -63,6 +82,7 @@ export class WeighingPhotosController {
   })
   @UseInterceptors(
     FilesInterceptor('photos', maxWeighingPhotos, {
+      dest: tmpdir(),
       limits: {
         fileSize: maxWeighingPhotoBytes + 1,
         files: maxWeighingPhotos,
@@ -78,15 +98,23 @@ export class WeighingPhotosController {
     @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Headers('authorization') authorization?: string,
   ) {
-    await this.auth.getSessionUser(authorization);
-    const id = z.uuid().safeParse(weighingId);
-    if (!id.success) throw new BadRequestException('Mã lần cân không hợp lệ.');
-    return this.photos.add(
-      parseId(orderId),
-      parseId(materialId),
-      id.data,
-      files ?? [],
-    );
+    try {
+      const photographerId = await this.auth.getSessionUserId(authorization);
+      const id = z.uuid().safeParse(weighingId);
+      if (!id.success)
+        throw new BadRequestException('Mã lần cân không hợp lệ.');
+      return await this.photos.add(
+        parseId(orderId),
+        parseId(materialId),
+        id.data,
+        photographerId,
+        files ?? [],
+      );
+    } finally {
+      await Promise.allSettled(
+        (files ?? []).map(({ path }) => rm(path, { force: true })),
+      );
+    }
   }
 
   @Get(':photoId')

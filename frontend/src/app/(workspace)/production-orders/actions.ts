@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemListSchema } from "@/lib/items";
 import { fetchProductionOrders, productionOrdersHref, productionOrderSchema, productionOrderImportPreviewSchema, type ProductionOrderImportPreview, type OrderProductPage } from "@/lib/production-orders";
-import { validateWeighingPhotos, weighingPhotoLimits, weighingPhotosPath, weighingPhotosSchema } from "@/lib/weighing-photos";
+import { weighingPhotosPath, weighingPhotosSchema } from "@/lib/weighing-photos";
 
 const importResultSchema = z.object({ id: z.number().int().positive(), materialCount: z.number().int().positive() });
 const importErrorSchema = z.object({ message: z.string() });
@@ -120,27 +120,4 @@ export async function listWeighingPhotos(orderId: number, materialId: number) {
   const response = await fetchProductionOrders(weighingPhotosPath(orderId, materialId));
   if (!response?.ok) return null;
   return weighingPhotosSchema.safeParse(await response.json().catch(() => null)).data ?? null;
-}
-
-export async function saveWeighingPhotos(orderId: number, materialId: number, data: FormData) {
-  if (!weighingPhotoIds.safeParse([orderId, materialId]).success) return { error: "Nguyên liệu không hợp lệ." };
-  const weighingId = z.uuid().safeParse(data.get("weighing_id"));
-  if (!weighingId.success) return { error: "Mã lần cân không hợp lệ." };
-  const files = data.getAll("photos").filter((file): file is File => file instanceof File);
-  const error = validateWeighingPhotos(files);
-  if (error) return { error };
-
-  const upload = new FormData();
-  upload.set("weighing_id", weighingId.data);
-  files.forEach((file) => upload.append("photos", file));
-  const response = await fetchProductionOrders(weighingPhotosPath(orderId, materialId), {
-    method: "POST",
-    body: upload,
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (response?.status === 413) return { error: weighingPhotoLimits };
-  const body: unknown = await response?.json().catch(() => null);
-  if (!response?.ok) return { error: importErrorSchema.safeParse(body).data?.message ?? "Không thể lưu ảnh cân. Vui lòng thử lại." };
-  const result = weighingPhotosSchema.safeParse(body);
-  return result.success && result.data.length ? { photos: result.data } : { error: "Không thể xác nhận ảnh đã lưu." };
 }

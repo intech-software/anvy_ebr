@@ -42,7 +42,12 @@ const productionOrderMaterialSchema = z.object({
   expiry_date: z.iso.date().nullable(),
   notes: z.string().nullable(),
 });
-export const productionOrderMaterialsSchema = z.array(productionOrderMaterialSchema);
+export const productionOrderMaterialsSchema = z.array(productionOrderMaterialSchema.extend({
+  photo_count: z.number().int().nonnegative().default(0),
+  photo_previews: z.array(z.object({ id: z.number().int().positive() })).default([]),
+}));
+
+export type ProductionOrderMaterial = z.infer<typeof productionOrderMaterialsSchema>[number];
 
 export const productionOrderImportPreviewSchema = z.object({
   token: z.string().min(1).nullable(),

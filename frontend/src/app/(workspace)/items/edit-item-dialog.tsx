@@ -29,8 +29,8 @@ export function EditItemDialog({
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
       <Dialog.Trigger asChild>
-        <Button type="button">
-          <SquarePen aria-hidden="true" size={16} /> Sửa
+        <Button type="button" className="h-8 gap-1.5 px-2.5 py-0 text-xs has-[>svg]:px-2.5">
+          <SquarePen aria-hidden="true" className="size-3.5" /> Sửa
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
