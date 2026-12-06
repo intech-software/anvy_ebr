@@ -1,4 +1,5 @@
 import type { ProductionOrderImportPreview } from "@/lib/production-orders";
+import { WeighingPhotosDialog } from "./weighing-photos-dialog";
 
 const numberFormatter = new Intl.NumberFormat("vi-VN");
 
@@ -17,7 +18,7 @@ export function OrderDate({ value }: { value: string | null }) {
 
 type Material = ProductionOrderImportPreview["materials"][number] & { id?: number };
 
-export function MaterialsTable({ materials, className = "" }: { materials: Material[]; className?: string }) {
+export function MaterialsTable({ materials, orderId, className = "" }: { materials: Material[]; orderId?: number; className?: string }) {
   const cellClass = "px-3 py-2 align-top";
   return (
     <div className={`mt-4 overflow-auto ${className}`}>
@@ -32,7 +33,11 @@ export function MaterialsTable({ materials, className = "" }: { materials: Mater
         <tbody>
           {materials.map((material, index) => (
             <tr key={material.id ?? index} className="border-b border-gray-200">
-              <td className={`${cellClass} wrap-anywhere`}>{material.material_name}</td>
+              <td className={`${cellClass} wrap-anywhere`}>
+                {orderId !== undefined && material.id !== undefined
+                  ? <WeighingPhotosDialog orderId={orderId} material={{ id: material.id, material_name: material.material_name, batch_number: material.batch_number }} />
+                  : material.material_name}
+              </td>
               <td className={`${cellClass} wrap-anywhere`}>{material.batch_number ?? "—"}</td>
               <td className={`${cellClass} text-right tabular-nums`}>{formatBatchSize(material.planned_quantity)}</td>
               <td className={`${cellClass} text-right tabular-nums`}>{material.actual_issued_quantity === null ? "—" : formatBatchSize(material.actual_issued_quantity)}</td>

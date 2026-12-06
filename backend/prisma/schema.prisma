@@ -118,9 +118,22 @@ model ProductionOrderMaterials {
   expiry_date            DateTime?        @db.Date
   notes                  String?          @db.Text
   productionOrder        ProductionOrders @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
+  weighingPhotos         ProductionOrderWeighingPhotos[]
 
   @@index([production_order_id])
   @@map("production_order_materials")
+}
+
+model ProductionOrderWeighingPhotos {
+  id          Int                      @id @default(autoincrement())
+  material_id Int
+  weighing_id String                   @db.Char(36)
+  photo_data  Bytes                    @db.MediumBlob
+  created_at  DateTime                 @default(now())
+  material    ProductionOrderMaterials @relation(fields: [material_id], references: [id], onDelete: Cascade)
+
+  @@index([material_id, created_at, id])
+  @@map("production_order_weighing_photos")
 }
 
 model Roles {

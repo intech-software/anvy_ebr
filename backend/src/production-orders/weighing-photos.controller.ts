@@ -1,0 +1,111 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  Headers,
+  Param,
+  Post,
+  StreamableFile,
+  UploadedFiles,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
+import { AuthService } from '../auth/auth.service';
+import { idSchema } from './production-order-input.schema';
+import {
+  maxWeighingPhotoBytes,
+  maxWeighingPhotos,
+  WeighingPhotosService,
+} from './weighing-photos.service';
+
+function parseId(value: string) {
+  const id = idSchema.safeParse(Number(value));
+  if (!id.success)
+    throw new BadRequestException('Đường dẫn ảnh cân không hợp lệ.');
+  return id.data;
+}
+
+@Controller('production-orders/:orderId/materials/:materialId/photos')
+@ApiTags('Ảnh cân')
+@ApiBearerAuth()
+export class WeighingPhotosController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly photos: WeighingPhotosService,
+  ) {}
+
+  @Get()
+  @Header('Cache-Control', 'private, no-store')
+  async list(
+    @Param('orderId') orderId: string,
+    @Param('materialId') materialId: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.auth.getSessionUser(authorization);
+    return this.photos.list(parseId(orderId), parseId(materialId));
+  }
+
+  @Post()
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['weighing_id', 'photos'],
+      properties: {
+        weighing_id: { type: 'string', format: 'uuid' },
+        photos: { type: 'array', items: { type: 'string', format: 'binary' } },
+      },
+    },
+  })
+  @UseInterceptors(
+    FilesInterceptor('photos', maxWeighingPhotos, {
+      limits: {
+        fileSize: maxWeighingPhotoBytes + 1,
+        files: maxWeighingPhotos,
+        fields: 1,
+        fieldSize: 64,
+      },
+    }),
+  )
+  async add(
+    @Param('orderId') orderId: string,
+    @Param('materialId') materialId: string,
+    @Body('weighing_id') weighingId: unknown,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.auth.getSessionUser(authorization);
+    const id = z.uuid().safeParse(weighingId);
+    if (!id.success) throw new BadRequestException('Mã lần cân không hợp lệ.');
+    return this.photos.add(
+      parseId(orderId),
+      parseId(materialId),
+      id.data,
+      files ?? [],
+    );
+  }
+
+  @Get(':photoId')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async get(
+    @Param('orderId') orderId: string,
+    @Param('materialId') materialId: string,
+    @Param('photoId') photoId: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.auth.getSessionUser(authorization);
+    return new StreamableFile(
+      await this.photos.get(
+        parseId(orderId),
+        parseId(materialId),
+        parseId(photoId),
+      ),
+      { type: 'image/webp' },
+    );
+  }
+}

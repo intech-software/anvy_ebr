@@ -294,7 +294,7 @@ function OrderMaterials({ order, materials, closeHref }: {
           {materials ? "Chưa có nguyên liệu trong phiếu cân." : "Không thể tải nguyên liệu trong phiếu cân."}
         </p>
       ) : (
-        <MaterialsTable materials={materials} />
+        <MaterialsTable materials={materials} orderId={order.id} />
       )}
     </article>
   );

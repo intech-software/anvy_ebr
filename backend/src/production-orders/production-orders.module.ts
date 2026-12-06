@@ -3,10 +3,16 @@ import { AuthModule } from '../auth/auth.module';
 import { ProductionOrderImportToken } from './production-order-import-token';
 import { ProductionOrdersController } from './production-orders.controller';
 import { ProductionOrdersService } from './production-orders.service';
+import { WeighingPhotosController } from './weighing-photos.controller';
+import { WeighingPhotosService } from './weighing-photos.service';
 
 @Module({
   imports: [AuthModule],
-  controllers: [ProductionOrdersController],
-  providers: [ProductionOrdersService, ProductionOrderImportToken],
+  controllers: [ProductionOrdersController, WeighingPhotosController],
+  providers: [
+    ProductionOrdersService,
+    ProductionOrderImportToken,
+    WeighingPhotosService,
+  ],
 })
 export class ProductionOrdersModule {}
