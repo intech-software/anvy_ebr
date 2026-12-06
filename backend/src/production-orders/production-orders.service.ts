@@ -6,12 +6,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import {
-  ItemType,
-  Prisma,
-  type Items,
-  type ProductionOrderMaterials,
-} from '@prisma/client';
+import { ItemType, Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type { ProductionOrderWorkbook } from './production-order-workbook';
@@ -57,16 +52,11 @@ function dateOnly(value: Date | null) {
   return value?.toISOString().slice(0, 10) ?? null;
 }
 
-function serializeMaterial<
-  T extends Pick<
-    ProductionOrderMaterials,
-    'planned_quantity' | 'actual_issued_quantity'
-  > & { expiry_date?: Date | null },
->(material: T) {
+function serializeMaterial<T extends { expiry_date?: Date | null }>(
+  material: T,
+) {
   return {
     ...material,
-    planned_quantity: material.planned_quantity.toFixed(),
-    actual_issued_quantity: material.actual_issued_quantity?.toFixed() ?? null,
     expiry_date: dateOnly(material.expiry_date ?? null),
   };
 }

@@ -31,14 +31,10 @@ export const productionOrderListSchema = z.object({
   hasMore: z.boolean(),
 });
 
-const materialQuantity = z.string().regex(/^\d+(?:\.\d{1,6})?$/);
 const productionOrderMaterialSchema = z.object({
   id: z.number().int().positive(),
   material_name: z.string(),
   batch_number: z.string().nullable(),
-  planned_quantity: materialQuantity,
-  actual_issued_quantity: materialQuantity.nullable(),
-  unit: z.string(),
   expiry_date: z.iso.date().nullable(),
   notes: z.string().nullable(),
 });

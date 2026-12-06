@@ -109,17 +109,14 @@ model ProductionOrders {
 }
 
 model ProductionOrderMaterials {
-  id                     Int              @id @default(autoincrement())
-  production_order_id    Int
-  material_name          String           @db.Text
-  batch_number           String?          @db.VarChar(191)
-  planned_quantity       Decimal          @db.Decimal(18, 6)
-  actual_issued_quantity Decimal?         @db.Decimal(18, 6)
-  unit                   String           @db.VarChar(191)
-  expiry_date            DateTime?        @db.Date
-  notes                  String?          @db.Text
-  productionOrder        ProductionOrders @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
-  weighingPhotos         ProductionOrderWeighingPhotos[]
+  id                  Int              @id @default(autoincrement())
+  production_order_id Int
+  material_name       String           @db.Text
+  batch_number        String?          @db.VarChar(191)
+  expiry_date         DateTime?        @db.Date
+  notes               String?          @db.Text
+  productionOrder     ProductionOrders @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
+  weighingPhotos      ProductionOrderWeighingPhotos[]
 
   @@index([production_order_id])
   @@map("production_order_materials")

@@ -1,6 +1,12 @@
 import { Readable } from 'node:stream';
 import { BadRequestException } from '@nestjs/common';
-import { Workbook, type Cell, type CellValue, type Worksheet } from 'exceljs';
+import {
+  Workbook,
+  type Cell,
+  type CellValue,
+  type Row,
+  type Worksheet,
+} from 'exceljs';
 import { z } from 'zod';
 import { materialSchema, orderSchema } from './production-order-input.schema';
 
@@ -57,6 +63,12 @@ function cellText(cell: Cell) {
   throw new BadRequestException(`Giá trị ở ô ${cell.address} không hợp lệ.`);
 }
 
+function materialCell(row: Row, column: number) {
+  const cell = row.getCell(column);
+  // A vertical merge shares a value down the column, not with neighboring fields.
+  return cell.master.col === cell.col ? cell.master : null;
+}
+
 function dateText(value: CellValue, date1904: boolean) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (
@@ -81,7 +93,7 @@ function dateText(value: CellValue, date1904: boolean) {
     : text;
 }
 
-function quantityText(text: string, batchSize = false) {
+function normalizeBatchSize(text: string) {
   const compact = text.replace(
     /^\d{1,3}(?:\s+\d{3})+(?:[.,]\d+)?$/,
     (grouped) => grouped.replace(/\s/g, ''),
@@ -90,10 +102,7 @@ function quantityText(text: string, batchSize = false) {
     return compact.replace(/\./g, '');
   if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(compact))
     return compact.replace(/,/g, '');
-  if (
-    /^\d{1,3}(?:\.\d{3}){2,}$/.test(compact) ||
-    (batchSize && /^\d{1,3}\.\d{3}$/.test(compact))
-  ) {
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(compact)) {
     return compact.replace(/\./g, '');
   }
   if (/^\d{1,3}(?:,\d{3}){2,}$/.test(compact)) return compact.replace(/,/g, '');
@@ -131,14 +140,16 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     !sheet ||
     !label(sheet.getCell('A3').text).startsWith('lenh san xuat') ||
     !label(sheet.getCell('B9').text).startsWith('ma san pham') ||
-    !label(sheet.getCell('F8').text).startsWith('so lo san xuat')
+    !['F8', 'G8'].some((address) =>
+      label(sheet.getCell(address).master.text).startsWith('so lo san xuat'),
+    )
   ) {
     throw new BadRequestException(
       'Sheet đầu tiên không đúng mẫu lệnh sản xuất.',
     );
   }
 
-  let headerRow: number | undefined;
+  let header: { row: number; expiry: number; notes: number } | undefined;
   let productionDateRow: number | undefined;
   let expiryDateRow: number | undefined;
   let footerRow = sheet.rowCount + 1;
@@ -146,22 +157,31 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     const first = label(row.getCell(1).master.text);
     const second = label(row.getCell(2).master.text);
     if (
-      !headerRow &&
+      !header &&
       first.startsWith('stt') &&
-      second.startsWith('nguyen lieu') &&
-      label(row.getCell(5).master.text).startsWith('so luong dinh muc') &&
-      label(row.getCell(6).master.text).startsWith('so luong thuc xuat')
-    )
-      headerRow = number;
-    if (!headerRow || number <= headerRow) return;
+      second.startsWith('nguyen lieu')
+    ) {
+      let expiry = 0;
+      let notes = 0;
+      row.eachCell((cell, column) => {
+        const heading = label(cell.master.text);
+        if (/^(hsd\b|han su dung\b|expiry date\b)/.test(heading))
+          expiry ||= column;
+        if (heading.startsWith('ghi chu')) notes ||= column;
+      });
+      if (expiry && notes) header = { row: number, expiry, notes };
+    }
+    if (!header || number <= header.row) return;
     if (/^(nsx\b|ngay san xuat\b)/.test(second)) productionDateRow ??= number;
     if (/^(hd\b|hsd\b|han su dung\b)/.test(second)) expiryDateRow ??= number;
-    const signature =
-      !first &&
-      !second &&
-      /\bngay\s+\d+\s+thang\s+\d+\s+nam\b/.test(
-        label(row.getCell(6).master.text),
-      );
+    let signature = false;
+    if (!first && !second) {
+      row.eachCell((cell) => {
+        signature ||= /\bngay\s+\d+\s+thang\s+\d+\s+nam\b/.test(
+          label(cell.master.text),
+        );
+      });
+    }
     if (
       signature ||
       /^tinh ngay san xuat|^nguoi (thuc hien|kiem tra)/.test(second) ||
@@ -170,11 +190,15 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     )
       footerRow = Math.min(footerRow, number);
   });
-  if (!headerRow)
+  if (!header)
     throw new BadRequestException(
       'Không tìm thấy tiêu đề bảng nguyên liệu trong sheet đầu tiên.',
     );
-  const materialHeaderRow = headerRow;
+  const {
+    row: materialHeaderRow,
+    expiry: materialExpiryColumn,
+    notes: materialNotesColumn,
+  } = header;
 
   const productCode = cellText(sheet.getCell('C9'));
   const productName = cellText(sheet.getCell('C8'));
@@ -189,13 +213,21 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
   if (!productCode || productCode.length > 191)
     throw new BadRequestException('Kiểm tra mã sản phẩm ở ô C9.');
 
-  const batchSize = cellText(sheet.getCell('C11'));
+  const batchSizeRow = label(sheet.getCell('B10').master.text).startsWith(
+    'co lo san xuat',
+  )
+    ? 10
+    : 11;
+  const batchSize = cellText(sheet.getCell(batchSizeRow, 3).master);
   const sizeAndUnit = /^([\d.,\s]+)(.*)$/.exec(batchSize);
   const order = workbookOrderSchema.safeParse({
     order_code: cellText(sheet.getCell('A5')).replace(/^số\s*[:：]\s*/iu, ''),
     batch_number: cellText(sheet.getCell('H8')),
-    batch_size: quantityText(sizeAndUnit?.[1].trim() ?? '', true),
-    unit: sizeAndUnit?.[2].trim() || cellText(sheet.getCell('D11')) || null,
+    batch_size: normalizeBatchSize(sizeAndUnit?.[1].trim() ?? ''),
+    unit:
+      sizeAndUnit?.[2].trim() ||
+      cellText(sheet.getCell(batchSizeRow, 4)) ||
+      null,
     production_date: readOrderDate(sheet, productionDateRow, date1904),
     expiry_date: readOrderDate(sheet, expiryDateRow, date1904),
   });
@@ -203,8 +235,8 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     const fields = {
       order_code: 'mã lệnh (A5)',
       batch_number: 'số lô (H8)',
-      batch_size: 'cỡ lô (C11)',
-      unit: 'đơn vị cỡ lô (C11)',
+      batch_size: `cỡ lô (C${batchSizeRow})`,
+      unit: `đơn vị cỡ lô (C${batchSizeRow})`,
       production_date: 'ngày sản xuất',
       expiry_date: 'hạn sử dụng',
     };
@@ -224,41 +256,43 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
       row.getCell(1).master.address === `A${materialHeaderRow}`
     )
       return;
-    const name = cellText(row.getCell(2));
-    const batch = cellText(row.getCell(3));
-    const unit = cellText(row.getCell(4));
-    const planned = cellText(row.getCell(5));
-    const actual = cellText(row.getCell(6));
-    const expiry = dateText(cellValue(row.getCell(7)), date1904);
-    const notes = cellText(row.getCell(8));
+    const ordinalCell = materialCell(row, 1);
+    const nameCell = materialCell(row, 2);
+    const batchCell = materialCell(row, 3);
+    const expiryCell = materialCell(row, materialExpiryColumn);
+    const notesCell = materialCell(row, materialNotesColumn);
+    const name = nameCell ? cellText(nameCell) : '';
+    const batch = batchCell ? cellText(batchCell) : '';
+    const normalizedBatch = /^[—–-]$/.test(batch) ? '' : batch;
+    const expiry = expiryCell
+      ? dateText(cellValue(expiryCell), date1904)
+      : null;
+    const notes = notesCell ? cellText(notesCell) : '';
+    const isOwnCell = (cell: Cell | null) =>
+      cell !== null && Number(cell.row) === number;
+    const hasOwnDetails =
+      (isOwnCell(batchCell) && normalizedBatch) ||
+      (isOwnCell(expiryCell) && expiry !== null) ||
+      (isOwnCell(notesCell) && notes);
+    // Ignore blank slots pre-numbered in Excel and empty children of merged names.
     if (
-      ![
-        row.getCell(1).master.text,
-        name,
-        batch,
-        unit,
-        planned,
-        actual,
-        expiry,
-        notes,
-      ].some(Boolean) &&
-      expiry !== ''
+      !hasOwnDetails &&
+      !(
+        name &&
+        (isOwnCell(nameCell) || (isOwnCell(ordinalCell) && ordinalCell?.text))
+      )
     )
       return;
 
     const material = materialSchema.safeParse({
       material_name: name,
-      batch_number: /^[—–-]$/.test(batch) ? '' : batch,
-      unit,
-      planned_quantity: quantityText(planned),
-      actual_issued_quantity:
-        !actual || /^[—–-]$/.test(actual) ? null : quantityText(actual),
+      batch_number: normalizedBatch,
       expiry_date: expiry,
       notes,
     });
     if (!material.success)
       throw new BadRequestException(
-        `Kiểm tra tên, đơn vị, số lượng hoặc hạn sử dụng của nguyên liệu tại dòng ${number}.`,
+        `Kiểm tra thông tin nguyên liệu tại dòng ${number}.`,
       );
     if (materials.length >= maxMaterialRows)
       throw new BadRequestException(

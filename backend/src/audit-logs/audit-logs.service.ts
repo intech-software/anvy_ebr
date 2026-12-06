@@ -5,6 +5,19 @@ import { PrismaService } from '../prisma.service';
 
 export const auditPageSize = 20;
 
+const removedMaterialFields = new Set([
+  'planned_quantity',
+  'actual_issued_quantity',
+  'unit',
+]);
+
+function visibleMaterialValues(value: Prisma.JsonValue) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => !removedMaterialFields.has(key)),
+  );
+}
+
 @Injectable()
 export class AuditLogsService {
   constructor(
@@ -48,7 +61,14 @@ export class AuditLogsService {
       this.prisma.auditLogs.count({ where }),
     ]);
     return {
-      data: rows.map(({ id, ...row }) => ({ ...row, id: id.toString() })),
+      data: rows.map(({ id, ...row }) => ({
+        ...row,
+        id: id.toString(),
+        ...(row.entity_type === 'production_order_materials' && {
+          old_values: visibleMaterialValues(row.old_values),
+          new_values: visibleMaterialValues(row.new_values),
+        }),
+      })),
       meta: {
         page: filter.page,
         total,

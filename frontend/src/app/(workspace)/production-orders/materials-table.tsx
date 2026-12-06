@@ -22,10 +22,10 @@ export function MaterialsTable({ materials, orderId, className = "" }: { materia
   const cellClass = "px-3 py-2 align-top";
   return (
     <div className={`mt-4 overflow-auto ${className}`}>
-      <table aria-label="Nguyên liệu trong phiếu cân" className="w-full min-w-[720px] text-left text-sm">
+      <table aria-label="Nguyên liệu trong phiếu cân" className="w-full min-w-[520px] text-left text-sm">
         <thead className="sticky top-0 bg-gray-50">
           <tr>
-            {["Tên nguyên liệu", "Số lô", "SL định mức", "SL Thực xuất", "Đơn vị", "Hạn sử dụng", "Ghi chú"].map((label) => (
+            {["Tên nguyên liệu", "Số lô", "Hạn sử dụng", "Ghi chú"].map((label) => (
               <th key={label} scope="col" className={cellClass}>{label}</th>
             ))}
             {orderId !== undefined && <th scope="col" className={`${cellClass} min-w-32`}>Ảnh đã chụp</th>}
@@ -40,9 +40,6 @@ export function MaterialsTable({ materials, orderId, className = "" }: { materia
                   : material.material_name}
               </td>
               <td className={`${cellClass} wrap-anywhere`}>{material.batch_number ?? "—"}</td>
-              <td className={`${cellClass} text-right tabular-nums`}>{formatBatchSize(material.planned_quantity)}</td>
-              <td className={`${cellClass} text-right tabular-nums`}>{material.actual_issued_quantity === null ? "—" : formatBatchSize(material.actual_issued_quantity)}</td>
-              <td className={`${cellClass} wrap-anywhere`}>{material.unit}</td>
               <td className={`${cellClass} whitespace-nowrap`}><OrderDate value={material.expiry_date} /></td>
               <td className={`${cellClass} whitespace-pre-wrap wrap-anywhere`}>{material.notes ?? "—"}</td>
               {orderId !== undefined && (

@@ -29,11 +29,6 @@ export const orderSchema = z.object({
   expiry_date: optionalDate,
 });
 
-const materialQuantity = z
-  .string()
-  .trim()
-  .regex(/^\d{1,12}(?:[.,]\d{1,6})?$/)
-  .transform((quantity) => new Prisma.Decimal(quantity.replace(',', '.')));
 export const materialSchema = z.object({
   material_name: z.string().trim().min(1).max(191),
   batch_number: z
@@ -41,9 +36,6 @@ export const materialSchema = z.object({
     .trim()
     .max(191)
     .transform((value) => value || null),
-  planned_quantity: materialQuantity,
-  actual_issued_quantity: materialQuantity.nullable(),
-  unit: z.string().trim().min(1).max(191),
   expiry_date: optionalDate,
   notes: z
     .string()

@@ -51,8 +51,6 @@ export class ProductionOrderImportToken {
         materials: materials.map((row) => ({
           ...row,
           batch_number: row.batch_number ?? '',
-          planned_quantity: row.planned_quantity.toFixed(),
-          actual_issued_quantity: row.actual_issued_quantity?.toFixed() ?? null,
           expiry_date: serializeDate(row.expiry_date),
           notes: row.notes ?? '',
         })),

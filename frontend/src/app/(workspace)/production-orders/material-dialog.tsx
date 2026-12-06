@@ -6,14 +6,10 @@ import { useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { addProductionOrderMaterial } from "./actions";
 
-const quantityPattern = "[0-9]{1,12}([.,][0-9]{1,6})?";
 const fieldClass = "w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const fields = [
   { name: "material_name", label: "Tên nguyên liệu", required: true, maxLength: 191 },
   { name: "batch_number", label: "Số lô", maxLength: 191 },
-  { name: "planned_quantity", label: "Số lượng định mức", required: true, quantity: true },
-  { name: "actual_issued_quantity", label: "Số lượng thực xuất", quantity: true },
-  { name: "unit", label: "Đơn vị", required: true, maxLength: 191 },
   { name: "expiry_date", label: "Hạn sử dụng", type: "date" },
 ] as const;
 
@@ -62,8 +58,6 @@ export function MaterialDialog({ orderId }: { orderId: number }) {
                   <input
                     name={name}
                     type={"type" in field ? field.type : "text"}
-                    inputMode={"quantity" in field ? "decimal" : undefined}
-                    pattern={"quantity" in field ? quantityPattern : undefined}
                     maxLength={"maxLength" in field ? field.maxLength : undefined}
                     required={"required" in field}
                     className={fieldClass}
