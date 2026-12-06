@@ -2,12 +2,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
-import { AccessControlService } from '../access-control/access-control.service';
-import { itemPermissions } from '../access-control/item-permissions';
 import { PrismaService } from '../prisma.service';
 
 export const itemPageSize = 50;
@@ -20,20 +17,7 @@ function validateItemId(id: number) {
 
 @Injectable()
 export class ItemsService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly accessControl: AccessControlService,
-  ) {}
-
-  async getActions(actorId: number) {
-    const access = await this.accessControl.getUserAccess(actorId);
-    if (!access) throw new UnauthorizedException();
-    return {
-      canCreate: access.permissions.has(itemPermissions.create),
-      canUpdate: access.permissions.has(itemPermissions.update),
-      canDelete: access.permissions.has(itemPermissions.delete),
-    };
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   async list({ q, unit, page }: { q: string; unit: string; page: number }) {
     const keyword = q.replace(/[\\%_]/g, '\\$&');
@@ -87,7 +71,10 @@ export class ItemsService {
         if (
           previous.item_code !== item.item_code ||
           previous.item_name !== item.item_name ||
-          previous.unit !== item.unit
+          previous.item_type !== item.item_type ||
+          previous.unit !== item.unit ||
+          previous.packaging_spec !== item.packaging_spec ||
+          previous.carton_size !== item.carton_size
         ) {
           await writeAuditLog(tx, {
             actorId,
@@ -140,7 +127,8 @@ export class ItemsService {
 
   private async lockItem(tx: Prisma.TransactionClient, id: number) {
     const [item] = await tx.$queryRaw<Items[]>`
-      SELECT id, item_code, item_name, unit FROM items WHERE id = ${id} FOR UPDATE
+      SELECT id, item_code, item_name, item_type, unit, packaging_spec, carton_size
+      FROM items WHERE id = ${id} FOR UPDATE
     `;
     if (!item) throw new NotFoundException('Item not found');
     return item;

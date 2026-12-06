@@ -70,13 +70,7 @@ npm.cmd run role:grant-management -- ten-dang-nhap
 
 Lệnh gán vai trò `role-manager` có hai quyền trên cho tài khoản được chỉ định.
 
-Trong **Cài đặt → Vai trò → Phân quyền hàng hoá**, chọn vai trò rồi bật các quyền `items.create`, `items.update` và `items.delete` theo nhu cầu. Vai trò chỉ có quyền hàng hoá có thể được gán hoặc gỡ bằng tên đăng nhập ngay tại đây.
-
-Để cấp quyền cấu hình và gán vai trò hàng hoá cho một tài khoản quản lý hiện có, chạy lệnh sau trong `backend/`.
-
-```powershell
-npm.cmd run role:grant-management -- ten-dang-nhap --items
-```
+Mọi tài khoản đã đăng nhập đều có thể xem, thêm, sửa và xoá hàng hoá. Các thao tác thêm, sửa và xoá vẫn được ghi trong nhật ký thay đổi.
 
 Mục **Cài đặt → Vai trò → Phân quyền người dùng** quản lý `users.list`, `users.create`, `users.update` và `users.delete`. Quyền `users.list` mở danh sách tài khoản để thao tác với người dùng khác. Khi xoá tài khoản, các phiên và lịch sử kết nối của tài khoản bị xoá. Thao tác vẫn được ghi trong nhật ký thay đổi.
 

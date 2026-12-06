@@ -5,27 +5,24 @@ import { fetchSettings } from "./settings-api";
 
 export type SettingsFormState = { status: "error" | "success"; message: string };
 
-export async function saveScopedRolePermissions(
-  scope: "item" | "user",
+export async function saveUserRolePermissions(
   roleId: number,
   _previous: SettingsFormState | null,
   formData: FormData,
 ): Promise<SettingsFormState> {
-  const subject = scope === "item" ? "hàng hoá" : "người dùng";
-  const response = await fetchSettings(`/roles/${roleId}/${scope}-permissions`, {
+  const response = await fetchSettings(`/roles/${roleId}/user-permissions`, {
     permissions: formData.getAll("permission"),
   }, "PUT");
   if (response?.ok) {
     refresh();
-    return { status: "success", message: `Đã lưu quyền ${subject}.` };
+    return { status: "success", message: "Đã lưu quyền người dùng." };
   }
-  if (response?.status === 403) return { status: "error", message: `Bạn chưa có quyền cấu hình quyền ${subject}.` };
+  if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền cấu hình quyền người dùng." };
   if (response?.status === 404) return { status: "error", message: "Vai trò không còn tồn tại." };
-  return { status: "error", message: `Không thể lưu quyền ${subject}. Vui lòng thử lại.` };
+  return { status: "error", message: "Không thể lưu quyền người dùng. Vui lòng thử lại." };
 }
 
-export async function saveScopedRoleAssignment(
-  scope: "item" | "user",
+export async function saveUserRoleAssignment(
   roleId: number,
   _previous: SettingsFormState | null,
   formData: FormData,
@@ -35,7 +32,7 @@ export async function saveScopedRoleAssignment(
     return { status: "error", message: "Vui lòng chọn Gán vai trò hoặc Gỡ vai trò." };
   }
   const assigned = action === "assign";
-  const response = await fetchSettings(`/roles/${roleId}/${scope}-assignment`, {
+  const response = await fetchSettings(`/roles/${roleId}/user-assignment`, {
     username: formData.get("username"),
     assigned,
   }, "PUT");

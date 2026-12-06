@@ -62,11 +62,19 @@ model Departments {
   @@map("departments")
 }
 
+enum ItemType {
+  BTP
+  TP
+}
+
 model Items {
-  id        Int     @id @default(autoincrement())
-  item_code String  @unique
-  item_name String  @db.Text
-  unit      String?
+  id             Int       @id @default(autoincrement())
+  item_code      String    @unique
+  item_name      String    @db.Text
+  item_type      ItemType?
+  unit           String?
+  packaging_spec String?   @db.VarChar(191)
+  carton_size    String?   @db.VarChar(191)
 
   @@map("items")
 }

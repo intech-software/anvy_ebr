@@ -43,7 +43,6 @@ export default async function ItemsPage({
     itemResponse?.ok ? await itemResponse.json().catch(() => null) : null,
   ).data;
   const closeHref = href();
-  const actions = list.data?.actions;
 
   const listPane = (
     <div className="min-w-0">
@@ -56,7 +55,6 @@ export default async function ItemsPage({
           key={creating ? "new" : "list"}
           initialOpen={creating}
           closeHref={closeHref}
-          disabled={!actions?.canCreate}
         />
       </div>
 
@@ -128,7 +126,6 @@ export default async function ItemsPage({
                   key={selected.id}
                   item={selected}
                   open={editing}
-                  disabled={!actions?.canUpdate}
                   editHref={href({ id: selected.id, view: "edit" })}
                   detailHref={href({ id: selected.id })}
                   listPage={page}
@@ -140,7 +137,6 @@ export default async function ItemsPage({
                   id={selected.id}
                   name={selected.item_name}
                   listPage={page}
-                  disabled={!actions?.canDelete}
                 />
               )}
               <Link
@@ -163,7 +159,10 @@ export default async function ItemsPage({
                 {([
                   ["Mã hàng hóa", selected.item_code],
                   ["Tên hàng hóa", selected.item_name],
+                  ["Loại hàng hoá", selected.item_type ?? "Chưa phân loại"],
                   ["Đơn vị tính", selected.unit ?? "—"],
+                  ["Quy cách đóng gói", selected.packaging_spec ?? "—"],
+                  ["Cỡ thùng carton", selected.carton_size ?? "—"],
                 ] as const).map(([label, value]) => (
                   <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
                     <dt className="font-semibold wrap-anywhere text-gray-600">{label}</dt>

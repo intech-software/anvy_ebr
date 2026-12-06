@@ -4,28 +4,25 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { itemPermissionNames } from '../access-control/item-permissions';
 import { userManagementPermissionNames } from '../access-control/user-permissions';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
+
+const allowedPermissions: ReadonlySet<string> = new Set(
+  userManagementPermissionNames,
+);
 
 @Injectable()
 export class RoleScopeSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async updatePermissions(
-    actorId: number,
-    roleId: number,
-    scope: 'items' | 'users',
-    requested: string[],
-  ) {
-    const allowed = this.getScope(scope);
+  async updatePermissions(actorId: number, roleId: number, requested: string[]) {
     await this.prisma.$transaction(async (tx) => {
       const role = await this.lockRole(tx, roleId);
       const previous = role.permissions.filter((name) =>
-        allowed.permissions.includes(name),
+        allowedPermissions.has(name),
       );
-      const next = allowed.permissions.filter((name) =>
+      const next: string[] = userManagementPermissionNames.filter((name) =>
         requested.includes(name),
       );
       const removed = previous.filter((name) => !next.includes(name));
@@ -54,9 +51,9 @@ export class RoleScopeSettingsService {
         entityId: roleId,
         entityName: role.name,
         action: 'UPDATE',
-        oldValues: { [allowed.auditKey]: previous },
-        newValues: { [allowed.auditKey]: next },
-        reason: `Phân quyền ${allowed.label}`,
+        oldValues: { user_permissions: previous },
+        newValues: { user_permissions: next },
+        reason: 'Phân quyền người dùng',
       });
     });
   }
@@ -64,16 +61,12 @@ export class RoleScopeSettingsService {
   async setAssignment(
     actorId: number,
     roleId: number,
-    scope: 'items' | 'users',
     username: string,
     assigned: boolean,
   ) {
-    const allowed = this.getScope(scope);
     await this.prisma.$transaction(async (tx) => {
       const role = await this.lockRole(tx, roleId);
-      if (
-        !role.permissions.every((name) => allowed.permissions.includes(name))
-      ) {
+      if (!role.permissions.every((name) => allowedPermissions.has(name))) {
         throw new ForbiddenException(
           'Role has permissions outside the selected scope',
         );
@@ -102,27 +95,9 @@ export class RoleScopeSettingsService {
         action: 'UPDATE',
         oldValues: assigned ? undefined : value,
         newValues: assigned ? value : undefined,
-        reason: `${assigned ? 'Gán' : 'Gỡ'} vai trò ${allowed.label}`,
+        reason: `${assigned ? 'Gán' : 'Gỡ'} vai trò người dùng`,
       });
     });
-  }
-
-  private getScope(scope: 'items' | 'users'): {
-    permissions: readonly string[];
-    label: string;
-    auditKey: string;
-  } {
-    return scope === 'items'
-      ? {
-          permissions: itemPermissionNames,
-          label: 'hàng hoá',
-          auditKey: 'item_permissions',
-        }
-      : {
-          permissions: userManagementPermissionNames,
-          label: 'người dùng',
-          auditKey: 'user_permissions',
-        };
   }
 
   private async lockRole(tx: Prisma.TransactionClient, roleId: number) {

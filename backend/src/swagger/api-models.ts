@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ItemType } from '@prisma/client';
 
 export class LoginRequest {
   @ApiProperty({ minLength: 2, maxLength: 50 })
@@ -69,16 +70,34 @@ export class ItemRequest {
   @ApiProperty({ minLength: 1, maxLength: 1000 })
   item_name!: string;
 
+  @ApiPropertyOptional({ enum: ItemType, nullable: true })
+  item_type?: ItemType | null;
+
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 191 })
   unit?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 191 })
+  packaging_spec?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 191 })
+  carton_size?: string | null;
 }
 
 export class ItemResponse extends ItemRequest {
   @ApiProperty({ minimum: 1, type: 'integer' })
   id!: number;
 
+  @ApiProperty({ enum: ItemType, nullable: true })
+  declare item_type: ItemType | null;
+
   @ApiProperty({ type: String, nullable: true, maxLength: 191, required: true })
   declare unit: string | null;
+
+  @ApiProperty({ type: String, nullable: true, maxLength: 191 })
+  declare packaging_spec: string | null;
+
+  @ApiProperty({ type: String, nullable: true, maxLength: 191 })
+  declare carton_size: string | null;
 }
 
 class ItemActionsResponse {

@@ -11,12 +11,14 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
     body: JSON.stringify({
       item_code: formData.get("item_code"),
       item_name: formData.get("item_name"),
+      item_type: formData.get("item_type") || null,
       unit: formData.get("unit"),
+      packaging_spec: formData.get("packaging_spec"),
+      carton_size: formData.get("carton_size"),
     }),
   });
 
-  if (response?.status === 400) return "Vui lòng kiểm tra mã, tên và đơn vị tính.";
-  if (response?.status === 403) return id === null ? "Bạn chưa có quyền thêm hàng hoá." : "Bạn chưa có quyền sửa hàng hoá.";
+  if (response?.status === 400) return "Vui lòng kiểm tra thông tin hàng hoá.";
   if (response?.status === 404) return "Hàng hoá này không còn tồn tại.";
   if (response?.status === 409) return "Mã hàng đã tồn tại.";
   if (!response?.ok) return "Không thể lưu hàng hoá. Vui lòng thử lại.";
@@ -36,7 +38,6 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
 
 export async function deleteItem(id: number, listPage: number) {
   const response = await fetchItems(`/${id}`, { method: "DELETE" });
-  if (response?.status === 403) return "Bạn chưa có quyền xoá hàng hoá.";
   if (response?.status === 409) return "Hàng hoá đang được sử dụng.";
   if (response?.status !== 204 && response?.status !== 404) {
     return "Không thể xoá hàng hoá. Vui lòng thử lại.";

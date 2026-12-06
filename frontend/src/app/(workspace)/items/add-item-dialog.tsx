@@ -4,42 +4,35 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { ItemForm } from "./item-form";
 
 export function AddItemDialog({
-  initialOpen, closeHref, disabled,
+  initialOpen, closeHref,
 }: {
   initialOpen: boolean;
   closeHref: string;
-  disabled: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
   const [created, setCreated] = useState(false);
 
   function changeOpen(next: boolean) {
-    if (next && disabled) return;
     setOpen(next);
     if (next) setCreated(false);
     if (initialOpen && !next) router.replace(closeHref, { scroll: false });
   }
 
   return (
-    <Dialog.Root open={open && !disabled} onOpenChange={changeOpen}>
+    <Dialog.Root open={open} onOpenChange={changeOpen}>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {created && <span role="status" className="text-sm text-green-700">Đã thêm hàng hoá.</span>}
-        <span className="inline-flex" title={disabled ? "Cần quyền thêm hàng hoá (items.create)" : undefined}>
-          <Dialog.Trigger asChild>
-            <button
-              type="button"
-              disabled={disabled}
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-slate-900 px-3 text-sm font-medium text-white enabled:hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
-            >
-              <Plus aria-hidden="true" size={16} />
-              Thêm mới
-            </button>
-          </Dialog.Trigger>
-        </span>
+        <Dialog.Trigger asChild>
+          <Button type="button">
+            <Plus aria-hidden="true" size={16} />
+            Thêm mới
+          </Button>
+        </Dialog.Trigger>
       </div>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
@@ -48,7 +41,7 @@ export function AddItemDialog({
             Thêm hàng hoá
           </Dialog.Title>
           <Dialog.Description className="sr-only">
-            Nhập mã hàng, tên hàng và đơn vị tính để thêm hàng hoá vào danh mục.
+            Nhập thông tin hàng hoá để thêm vào danh mục.
           </Dialog.Description>
           <ItemForm
             onCancel={() => changeOpen(false)}

@@ -6,29 +6,26 @@ import { useActionState, useState } from "react";
 import { deleteItem } from "./actions";
 
 export function DeleteItemDialog({
-  id, name, listPage, disabled,
+  id, name, listPage,
 }: {
   id: number;
   name: string;
   listPage: number;
-  disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <Dialog.Root open={open && !disabled} onOpenChange={setOpen}>
-      <span className="inline-flex" title={disabled ? "Cần quyền xoá hàng hoá (items.delete)" : "Xoá hàng hoá"}>
-        <Dialog.Trigger asChild>
-          <button
-            type="button"
-            aria-label="Xoá hàng hoá"
-            disabled={disabled}
-            className="grid size-9 place-items-center rounded-md text-red-700 enabled:hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:text-gray-400"
-          >
-            <Trash2 size={17} aria-hidden="true" />
-          </button>
-        </Dialog.Trigger>
-      </span>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger asChild>
+        <button
+          type="button"
+          aria-label="Xoá hàng hoá"
+          title="Xoá hàng hoá"
+          className="grid size-9 place-items-center rounded-md text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600"
+        >
+          <Trash2 size={17} aria-hidden="true" />
+        </button>
+      </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
         <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[calc(100%_-_2rem)] max-w-md -translate-1/2 rounded-lg border border-gray-200 bg-white p-6 shadow-lg">

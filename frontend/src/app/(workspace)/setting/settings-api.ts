@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchBackend, sessionCookie } from "@/lib/auth";
-import { itemPermissionOptions, userPermissionOptions } from "./role-permission-options";
+import { userPermissionOptions } from "./role-permission-options";
 
 export const settingsSchema = z.object({
   departments: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
@@ -33,14 +33,10 @@ export const settingsRolesSchema = z.object({
     name: z.string(),
     description: z.string().nullable(),
     permissionCount: z.number().int().nonnegative(),
-    itemPermissions: z.array(z.enum(itemPermissionOptions.map(({ value }) => value))).default([]),
-    isItemRole: z.boolean().default(false),
     userPermissions: z.array(z.enum(userPermissionOptions.map(({ value }) => value))).default([]),
     isUserRole: z.boolean().default(false),
   })),
   canCreate: z.boolean(),
-  canEditItemPermissions: z.boolean().default(false),
-  canAssignItemRoles: z.boolean().default(false),
   canManageUserPermissions: z.boolean().default(false),
 });
 

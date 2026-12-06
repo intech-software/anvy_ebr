@@ -14,11 +14,7 @@ import {
   getAssignedAccess,
   userAccessSelect,
 } from '../access-control/access-control.service';
-import { isItemPermission } from '../access-control/item-permissions';
-import {
-  assignUserRolesPermission,
-  rolePermissions,
-} from '../access-control/role-permissions';
+import { rolePermissions } from '../access-control/role-permissions';
 import {
   userManagementPermissionNames,
   userPermissions,
@@ -114,24 +110,17 @@ export class SettingsService {
     return {
       roles: roles.map(({ rolePermissions: links, ...role }) => {
         const names = links.map(({ permission }) => permission.name);
-        const itemPermissions = names.filter(isItemPermission);
         const userPermissions = userManagementPermissionNames.filter(
           (permission) => names.includes(permission),
         );
         return {
           ...role,
           permissionCount: links.length,
-          itemPermissions,
-          isItemRole: itemPermissions.length === links.length,
           userPermissions,
           isUserRole: userPermissions.length === links.length,
         };
       }),
       canCreate: access.permissions.has(rolePermissions.create),
-      canEditItemPermissions: access.permissions.has(
-        rolePermissions.assignPermissions,
-      ),
-      canAssignItemRoles: access.permissions.has(assignUserRolesPermission),
       canManageUserPermissions: access.permissions.has(
         userPermissions.managePermissions,
       ),

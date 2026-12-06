@@ -7,7 +7,10 @@ export const itemSchema = z.object({
   id: z.number().int().positive(),
   item_code: z.string(),
   item_name: z.string(),
+  item_type: z.enum(["BTP", "TP"]).nullable().default(null),
   unit: z.string().nullable(),
+  packaging_spec: z.string().nullable().default(null),
+  carton_size: z.string().nullable().default(null),
 });
 
 export type Item = z.infer<typeof itemSchema>;
@@ -15,11 +18,6 @@ export type Item = z.infer<typeof itemSchema>;
 export const itemListSchema = z.object({
   items: z.array(itemSchema),
   hasMore: z.boolean(),
-  actions: z.object({
-    canCreate: z.boolean(),
-    canUpdate: z.boolean(),
-    canDelete: z.boolean(),
-  }).default({ canCreate: false, canUpdate: false, canDelete: false }),
 });
 
 export async function fetchItems(path: "" | `?${string}` | `/${number}`, init?: RequestInit) {

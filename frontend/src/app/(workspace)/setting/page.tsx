@@ -142,8 +142,7 @@ function RolesPanel({ data, forbidden }: { data: SettingsRolesData | undefined; 
       >
         <RoleFields />
       </SettingsCatalog>
-      {data && <RolePermissionsPanel data={data} scope="item" />}
-      {data && <RolePermissionsPanel data={data} scope="user" />}
+      {data && <RolePermissionsPanel data={data} />}
     </div>
   );
 }

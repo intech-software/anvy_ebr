@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { itemPermissionNames } from '../access-control/item-permissions';
 import { userManagementPermissionNames } from '../access-control/user-permissions';
 import { newPasswordSchema } from '../auth/change-password.schema';
 import { loginSchema } from '../auth/login.schema';
@@ -22,14 +21,6 @@ export const newRoleSchema = z.object({
   name: nameField,
   description: optionalText,
 });
-
-export const roleItemPermissionsSchema = z
-  .object({
-    permissions: z
-      .array(z.enum(itemPermissionNames))
-      .max(itemPermissionNames.length),
-  })
-  .strict();
 
 export const roleUserPermissionsSchema = z
   .object({

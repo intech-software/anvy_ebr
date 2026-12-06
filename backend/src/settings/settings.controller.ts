@@ -14,10 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '../access-control/access-control.decorator';
-import {
-  assignUserRolesPermission,
-  rolePermissions,
-} from '../access-control/role-permissions';
+import { rolePermissions } from '../access-control/role-permissions';
 import { userPermissions } from '../access-control/user-permissions';
 import { AuthService } from '../auth/auth.service';
 import { RoleScopeSettingsService } from './role-scope-settings.service';
@@ -25,7 +22,6 @@ import {
   departmentSchema,
   newRoleSchema,
   newUserSchema,
-  roleItemPermissionsSchema,
   roleUserPermissionsSchema,
   scopedRoleAssignmentSchema,
   userProfileSchema,
@@ -91,49 +87,6 @@ export class SettingsController {
     return this.settings.createRole(actorId, data.data);
   }
 
-  @Put('roles/:id/item-permissions')
-  @RequirePermissions(rolePermissions.assignPermissions)
-  @HttpCode(204)
-  @ApiOperation({ summary: 'Cập nhật quyền hàng hoá của vai trò' })
-  async setItemPermissions(
-    @Param('id', ParseIntPipe) id: number,
-    @Headers('authorization') authorization: string | undefined,
-    @Body() body: unknown,
-  ) {
-    const data = roleItemPermissionsSchema.safeParse(body);
-    if (!data.success)
-      throw new BadRequestException('Invalid Item permissions');
-    const actorId = await this.auth.getSessionUserId(authorization);
-    await this.scopedRoles.updatePermissions(
-      actorId,
-      id,
-      'items',
-      data.data.permissions,
-    );
-  }
-
-  @Put('roles/:id/item-assignment')
-  @RequirePermissions(assignUserRolesPermission)
-  @HttpCode(204)
-  @ApiOperation({ summary: 'Gán hoặc gỡ vai trò hàng hoá theo tên đăng nhập' })
-  async setItemRoleAssignment(
-    @Param('id', ParseIntPipe) id: number,
-    @Headers('authorization') authorization: string | undefined,
-    @Body() body: unknown,
-  ) {
-    const data = scopedRoleAssignmentSchema.safeParse(body);
-    if (!data.success)
-      throw new BadRequestException('Invalid Item role assignment');
-    const actorId = await this.auth.getSessionUserId(authorization);
-    await this.scopedRoles.setAssignment(
-      actorId,
-      id,
-      'items',
-      data.data.username,
-      data.data.assigned,
-    );
-  }
-
   @Put('roles/:id/user-permissions')
   @RequirePermissions(userPermissions.managePermissions)
   @HttpCode(204)
@@ -147,12 +100,7 @@ export class SettingsController {
     if (!data.success)
       throw new BadRequestException('Invalid user permissions');
     const actorId = await this.auth.getSessionUserId(authorization);
-    await this.scopedRoles.updatePermissions(
-      actorId,
-      id,
-      'users',
-      data.data.permissions,
-    );
+    await this.scopedRoles.updatePermissions(actorId, id, data.data.permissions);
   }
 
   @Put('roles/:id/user-assignment')
@@ -171,7 +119,6 @@ export class SettingsController {
     await this.scopedRoles.setAssignment(
       actorId,
       id,
-      'users',
       data.data.username,
       data.data.assigned,
     );
