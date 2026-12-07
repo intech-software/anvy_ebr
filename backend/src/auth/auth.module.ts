@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AvatarStorage } from './avatar-storage.service';
+import { tokenLifetime } from './token-settings';
 
 @Module({
   imports: [
@@ -15,7 +16,16 @@ import { AvatarStorage } from './avatar-storage.service';
         if (Buffer.byteLength(secret, 'utf8') < 32) {
           throw new Error('JWT_SECRET must contain at least 32 bytes');
         }
-        return { secret, signOptions: { expiresIn: '8h', issuer: 'anvy-ebr' } };
+        return {
+          secret,
+          signOptions: {
+            expiresIn: tokenLifetime(
+              config.get<string>('JWT_EXPIRES_IN'),
+              1800,
+            ),
+            issuer: 'anvy-ebr',
+          },
+        };
       },
     }),
   ],

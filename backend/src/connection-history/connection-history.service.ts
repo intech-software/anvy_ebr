@@ -126,7 +126,7 @@ export class ConnectionHistoryService {
       const now = new Date();
       await tx.connectionLogins.update({
         where: { login_key: identity.loginKey },
-        data: { ended_at: now },
+        data: { ended_at: now, refresh_token_hash: null },
       });
       await tx.userAppSessions.updateMany({
         where: { login_key: identity.loginKey, ended_at: null },

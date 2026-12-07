@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { z } from "zod";
+import { fetchBackend } from "./backend-api";
+import { sessionCookie } from "./session-cookies";
 
-export const sessionCookie = "anvy_ebr_session";
+export { fetchBackend, sessionCookie };
 
 const sessionUserSchema = z.object({
   username: z.string(),
@@ -15,17 +17,8 @@ const sessionUserSchema = z.object({
 
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 
-export function fetchAuth(path: "login" | "me" | "password" | "avatar", init?: RequestInit) {
+export function fetchAuth(path: "login" | "logout" | "me" | "password" | "avatar", init?: RequestInit) {
   return fetchBackend(`/auth/${path}`, init);
-}
-
-export function fetchBackend(path: string, init?: RequestInit) {
-  const backend = process.env.AUTH_API_URL ?? "http://127.0.0.1:3000";
-  return fetch(new URL(path, backend), {
-    ...init,
-    cache: "no-store",
-    signal: init?.signal ?? AbortSignal.timeout(5000),
-  });
 }
 
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {

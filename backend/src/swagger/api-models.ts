@@ -14,9 +14,21 @@ export class LoginRequest {
   password!: string;
 }
 
-export class LoginResponse {
+export class AccessTokenResponse {
   @ApiProperty({ description: 'JWT dùng để xác thực các yêu cầu tiếp theo.' })
   accessToken!: string;
+}
+
+export class LoginResponse extends AccessTokenResponse {
+  @ApiProperty({
+    description: 'JWT dùng để làm mới và thu hồi phiên đăng nhập.',
+  })
+  refreshToken!: string;
+}
+
+export class RefreshTokenRequest {
+  @ApiProperty()
+  refreshToken!: string;
 }
 
 export class SessionUserResponse {

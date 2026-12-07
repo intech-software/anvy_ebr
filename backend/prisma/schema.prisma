@@ -239,6 +239,8 @@ model ConnectionLogins {
   login_key String            @id @db.Char(64)
   user_id   Int
   ended_at  DateTime?
+  refresh_token_hash String?  @unique @db.Char(64)
+  refresh_expires_at DateTime?
   user      Users             @relation(fields: [user_id], references: [id], onDelete: Cascade)
   sessions  UserAppSessions[]
 

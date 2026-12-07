@@ -20,7 +20,6 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import {
@@ -123,12 +122,7 @@ export class ConnectionHistoryController {
     await this.history.endLogin(await this.identity(authorization));
   }
 
-  private async identity(authorization?: string) {
-    const userId = await this.auth.getSessionUserId(authorization);
-    const token = authorization!.slice(7);
-    return {
-      userId,
-      loginKey: createHash('sha256').update(token).digest('hex'),
-    };
+  private identity(authorization?: string) {
+    return this.auth.getSessionIdentity(authorization);
   }
 }
