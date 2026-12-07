@@ -9,6 +9,7 @@ export async function writeAuditLog(
       | 'items'
       | 'mixing_activity_templates'
       | 'mixing_activity_template_stages'
+      | 'mixing_activity_template_stage_steps'
       | 'users'
       | 'departments'
       | 'roles'

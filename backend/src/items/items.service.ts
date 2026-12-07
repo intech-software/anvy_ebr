@@ -6,11 +6,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ItemType, Prisma, type Items } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type { ItemWorkbookPreviewRow, ItemWorkbookRow } from './items-workbook';
 import type { MixingActivityTemplateInput } from './mixing-activity-template.schema';
-import type { MixingStageOperation } from './mixing-activity-stage.schema';
+import type {
+  MixingStageOperation,
+  MixingStageStepInput,
+} from './mixing-activity-stage.schema';
 
 export const itemPageSize = 50;
 const mixingActivityTemplateSummary = {
@@ -29,6 +33,12 @@ const mixingStageSelect = {
 type MixingStage = Prisma.MixingActivityTemplateStagesGetPayload<{
   select: typeof mixingStageSelect;
 }>;
+
+const mixingStepSelect = {
+  id: true,
+  step_name: true,
+  step_order: true,
+} satisfies Prisma.MixingActivityTemplateStageStepsSelect;
 
 function validateItemId(id: number) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
@@ -151,7 +161,13 @@ export class ItemsService {
       where: { id: templateId, item_id: itemId },
       select: {
         ...mixingActivityTemplateSummary,
-        stages: { orderBy: { stage_order: 'asc' }, select: mixingStageSelect },
+        stages: {
+          orderBy: { stage_order: 'asc' },
+          select: {
+            ...mixingStageSelect,
+            steps: { orderBy: { step_order: 'asc' }, select: mixingStepSelect },
+          },
+        },
       },
     });
     if (!template)
@@ -168,12 +184,7 @@ export class ItemsService {
     validateItemId(itemId);
     validateItemId(templateId);
     await this.prisma.$transaction(async (tx) => {
-      const [template] = await tx.$queryRaw<{ id: number }[]>`
-        SELECT id FROM mixing_activity_templates
-        WHERE id = ${templateId} AND item_id = ${itemId} FOR UPDATE
-      `;
-      if (!template)
-        throw new NotFoundException('Không tìm thấy biểu mẫu pha chế.');
+      await this.lockMixingTemplate(tx, itemId, templateId);
 
       if ('submission_id' in data) {
         const existing = await tx.mixingActivityTemplateStages.findUnique({
@@ -224,6 +235,20 @@ export class ItemsService {
           },
           select: mixingStageSelect,
         });
+        if (data.operation === 'duplicate') {
+          const steps = await tx.mixingActivityTemplateStageSteps.findMany({
+            where: { stage_id: previous.id },
+            select: { step_name: true, step_order: true },
+          });
+          if (steps.length)
+            await tx.mixingActivityTemplateStageSteps.createMany({
+              data: steps.map((step) => ({
+                ...step,
+                stage_id: stage.id,
+                submission_id: randomUUID(),
+              })),
+            });
+        }
       } else {
         stage = previous;
         if (data.operation === 'delete') {
@@ -296,6 +321,77 @@ export class ItemsService {
             : { template_id: templateId, ...stage, stage_order: position + 1 },
       });
     });
+  }
+
+  async createMixingStageStep(
+    itemId: number,
+    templateId: number,
+    stageId: number,
+    actorId: number,
+    input: MixingStageStepInput,
+  ) {
+    validateItemId(itemId);
+    validateItemId(templateId);
+    validateItemId(stageId);
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockMixingTemplate(tx, itemId, templateId);
+      const stage = await tx.mixingActivityTemplateStages.findUnique({
+        where: { id: stageId, template_id: templateId },
+        select: { id: true },
+      });
+      if (!stage)
+        throw new NotFoundException(
+          'Không tìm thấy giai đoạn trong biểu mẫu này.',
+        );
+      const previous = await tx.mixingActivityTemplateStageSteps.findUnique({
+        where: {
+          stage_id_submission_id: {
+            stage_id: stageId,
+            submission_id: input.submission_id,
+          },
+        },
+        select: { id: true },
+      });
+      if (previous) return;
+      const occupied = await tx.mixingActivityTemplateStageSteps.findUnique({
+        where: {
+          stage_id_step_order: {
+            stage_id: stageId,
+            step_order: input.step_order,
+          },
+        },
+        select: { id: true },
+      });
+      if (occupied)
+        throw new ConflictException(
+          'Thứ tự này đã được sử dụng trong giai đoạn.',
+        );
+      const step = await tx.mixingActivityTemplateStageSteps.create({
+        data: { ...input, stage_id: stageId },
+        select: mixingStepSelect,
+      });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'mixing_activity_template_stage_steps',
+        entityId: step.id,
+        entityName: step.step_name,
+        action: 'CREATE',
+        newValues: { template_id: templateId, stage_id: stageId, ...step },
+      });
+    });
+  }
+
+  private async lockMixingTemplate(
+    tx: Prisma.TransactionClient,
+    itemId: number,
+    templateId: number,
+  ) {
+    const [template] = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM mixing_activity_templates
+      WHERE id = ${templateId} AND item_id = ${itemId} FOR UPDATE
+    `;
+    if (!template)
+      throw new NotFoundException('Không tìm thấy biểu mẫu pha chế.');
   }
 
   async save(actorId: number, data: Prisma.ItemsCreateInput, id?: number) {

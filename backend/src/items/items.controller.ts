@@ -57,7 +57,10 @@ import {
 } from './items-workbook';
 import { ItemsService, itemPageSize } from './items.service';
 import { mixingActivityTemplateInput } from './mixing-activity-template.schema';
-import { mixingStageOperation } from './mixing-activity-stage.schema';
+import {
+  mixingStageOperation,
+  mixingStageStepInput,
+} from './mixing-activity-stage.schema';
 
 const filtersSchema = z.object({
   q: z.string().trim().max(191).default(''),
@@ -269,6 +272,30 @@ export class ItemsController {
       throw new BadRequestException('Thông tin giai đoạn không hợp lệ.');
     const actorId = await this.auth.getSessionUserId(authorization);
     await this.items.changeMixingStage(id, templateId, actorId, operation.data);
+  }
+
+  @Post(':id/mixing-activity-templates/:templateId/stages/:stageId/steps')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Thêm bước tiến hành vào giai đoạn pha chế' })
+  async createMixingStageStep(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('templateId', ParseIntPipe) templateId: number,
+    @Param('stageId', ParseIntPipe) stageId: number,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const input = mixingStageStepInput.safeParse(body);
+    if (!input.success)
+      throw new BadRequestException('Tên hoặc thứ tự bước không hợp lệ.');
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.items.createMixingStageStep(
+      id,
+      templateId,
+      stageId,
+      actorId,
+      input.data,
+    );
   }
 
   @Get(':id')

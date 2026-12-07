@@ -85,6 +85,26 @@ export async function changeMixingStage(itemId: number, templateId: number, oper
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(operation),
   });
+  return readMixingMutation(response, "Không thể lưu thay đổi giai đoạn. Vui lòng thử lại.");
+}
+
+export async function addMixingStageStep(itemId: number, templateId: number, stageId: number, fields: FormData) {
+  const id = z.int32().positive();
+  if (![itemId, templateId, stageId].every((value) => id.safeParse(value).success)) return "Không tìm thấy giai đoạn pha chế.";
+  const rawOrder = fields.get("step_order");
+  const response = await fetchItems(`/${itemId}/mixing-activity-templates/${templateId}/stages/${stageId}/steps`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      step_order: typeof rawOrder === "string" ? Number(rawOrder) : undefined,
+      step_name: fields.get("step_name"),
+      submission_id: fields.get("submission_id"),
+    }),
+  });
+  return readMixingMutation(response, "Không thể thêm bước tiến hành. Vui lòng thử lại.");
+}
+
+async function readMixingMutation(response: Response | null, fallback: string) {
   if (response?.ok) {
     refresh();
     return "";
@@ -93,7 +113,7 @@ export async function changeMixingStage(itemId: number, templateId: number, oper
     const parsed = z.object({ message: z.string() }).safeParse(await response.json().catch(() => null));
     if (parsed.success) return parsed.data.message;
   }
-  return "Không thể lưu thay đổi giai đoạn. Vui lòng thử lại.";
+  return fallback;
 }
 
 type ImportError = { status: "error"; message: string; errors?: { row: number; message: string }[] };

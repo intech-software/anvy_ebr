@@ -31,3 +31,11 @@ export const mixingStageOperation = z.discriminatedUnion('operation', [
 ]);
 
 export type MixingStageOperation = z.infer<typeof mixingStageOperation>;
+
+export const mixingStageStepInput = z.object({
+  submission_id: z.uuid(),
+  step_name: z.string().trim().min(1).max(255),
+  step_order: id,
+});
+
+export type MixingStageStepInput = z.infer<typeof mixingStageStepInput>;
