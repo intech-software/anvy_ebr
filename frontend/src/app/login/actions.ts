@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchAuth } from "@/lib/auth";
-import { refreshCookie, sessionCookie, sessionCookieOptions, tokenMaxAge } from "@/lib/session-cookies";
+import { accessTokenCookie, authCookieOptions, legacyAccessCookie, legacyRefreshCookie, refreshTokenCookie, tokenMaxAge } from "@/lib/auth-cookies";
 
 const tokenSchema = z.object({ accessToken: z.string().min(1), refreshToken: z.string().min(1) });
 const unavailable = "Không thể kết nối đến hệ thống. Vui lòng thử lại.";
@@ -35,7 +35,9 @@ export async function login(_previousError: string, formData: FormData) {
   }
 
   const jar = await cookies();
-  jar.set(sessionCookie, tokens.accessToken, sessionCookieOptions(tokenMaxAge(tokens.accessToken)));
-  jar.set(refreshCookie, tokens.refreshToken, sessionCookieOptions(tokenMaxAge(tokens.refreshToken)));
+  jar.delete(legacyAccessCookie);
+  jar.delete(legacyRefreshCookie);
+  jar.set(accessTokenCookie, tokens.accessToken, authCookieOptions(tokenMaxAge(tokens.accessToken)));
+  jar.set(refreshTokenCookie, tokens.refreshToken, authCookieOptions(tokenMaxAge(tokens.refreshToken)));
   redirect("/");
 }

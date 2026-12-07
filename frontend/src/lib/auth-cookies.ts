@@ -1,5 +1,7 @@
-export const sessionCookie = "anvy_ebr_session";
-export const refreshCookie = "anvy_ebr_refresh";
+export const accessTokenCookie = "access_token";
+export const refreshTokenCookie = "refresh_token";
+export const legacyAccessCookie = "anvy_ebr_session";
+export const legacyRefreshCookie = "anvy_ebr_refresh";
 
 export function tokenMaxAge(token: string | undefined) {
   if (!token) return 0;
@@ -15,7 +17,7 @@ export function tokenMaxAge(token: string | undefined) {
   }
 }
 
-export function sessionCookieOptions(maxAge: number) {
+export function authCookieOptions(maxAge: number) {
   return {
     httpOnly: true,
     secure: process.env.AUTH_COOKIE_SECURE === undefined

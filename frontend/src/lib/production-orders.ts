@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { fetchBackend, sessionCookie } from "@/lib/auth";
+import { fetchBackend, accessTokenCookie } from "@/lib/auth";
 
 const productSchema = z.object({
   id: z.number().int().positive(),
@@ -78,7 +78,7 @@ type PhotoSizeQuery = "" | "?size=thumbnail";
 type ProductionOrderPath = "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/weighing-report.pdf` | `/${number}/materials` | `/${number}/materials/${number}/photos` | `/${number}/materials/${number}/photos/${number}${PhotoSizeQuery}` | `/${number}/hygiene-checks` | `/${number}/hygiene-checks/${number}/photos/${number}${PhotoSizeQuery}`;
 
 export async function fetchProductionOrders(path: ProductionOrderPath, init?: RequestInit) {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
   const headers = new Headers(init?.headers);
   headers.set("Authorization", `Bearer ${token}`);

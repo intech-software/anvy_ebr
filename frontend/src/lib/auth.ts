@@ -2,9 +2,9 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { z } from "zod";
 import { fetchBackend } from "./backend-api";
-import { sessionCookie } from "./session-cookies";
+import { accessTokenCookie } from "./auth-cookies";
 
-export { fetchBackend, sessionCookie };
+export { fetchBackend, accessTokenCookie };
 
 const sessionUserSchema = z.object({
   username: z.string(),
@@ -22,7 +22,7 @@ export function fetchAuth(path: "login" | "logout" | "me" | "password" | "avatar
 }
 
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) return null;
 
   try {

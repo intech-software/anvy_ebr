@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { fetchBackend, sessionCookie } from "@/lib/auth";
+import { fetchBackend, accessTokenCookie } from "@/lib/auth";
 import { userPermissionOptions } from "./role-permission-options";
 
 export const settingsSchema = z.object({
@@ -53,7 +53,7 @@ export async function fetchSettings(
   body?: Record<string, unknown>,
   method?: "POST" | "PUT" | "DELETE",
 ) {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
 
   const headers: HeadersInit = { Authorization: `Bearer ${token}` };

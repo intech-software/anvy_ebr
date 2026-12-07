@@ -2,13 +2,13 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { fetchAuth, fetchBackend, sessionCookie } from "@/lib/auth";
-import { refreshCookie } from "@/lib/session-cookies";
+import { fetchAuth, fetchBackend } from "@/lib/auth";
+import { accessTokenCookie, legacyAccessCookie, legacyRefreshCookie, refreshTokenCookie } from "@/lib/auth-cookies";
 
 export async function logout() {
   const jar = await cookies();
-  const refreshToken = jar.get(refreshCookie)?.value;
-  const token = jar.get(sessionCookie)?.value;
+  const refreshToken = jar.get(refreshTokenCookie)?.value;
+  const token = jar.get(accessTokenCookie)?.value;
   if (refreshToken) {
     await fetchAuth("logout", {
       method: "POST",
@@ -21,7 +21,9 @@ export async function logout() {
       headers: { Authorization: `Bearer ${token}` },
     }).catch(() => null);
   }
-  jar.delete(sessionCookie);
-  jar.delete(refreshCookie);
+  jar.delete(accessTokenCookie);
+  jar.delete(refreshTokenCookie);
+  jar.delete(legacyAccessCookie);
+  jar.delete(legacyRefreshCookie);
   redirect("/login");
 }

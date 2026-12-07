@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { fetchAuth, sessionCookie } from "@/lib/auth";
+import { fetchAuth, accessTokenCookie } from "@/lib/auth";
 import { avatarSizeError, maxAvatarBytes } from "./avatar-options";
 
 export type AvatarFormState = {
@@ -15,7 +15,7 @@ export async function uploadAvatar(
   _previous: AvatarFormState,
   formData: FormData,
 ): Promise<AvatarFormState> {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
 
   const file = formData.get("avatar");

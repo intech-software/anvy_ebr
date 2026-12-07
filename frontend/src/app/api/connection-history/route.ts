@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
-import { fetchBackend, sessionCookie } from "@/lib/auth";
+import { fetchBackend, accessTokenCookie } from "@/lib/auth";
 
 async function forward(path: string, init?: RequestInit) {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) return new Response(null, { status: 401 });
   const headers = new Headers(init?.headers);
   headers.set("Authorization", `Bearer ${token}`);

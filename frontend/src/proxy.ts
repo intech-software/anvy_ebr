@@ -1,44 +1,67 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchBackend } from "@/lib/backend-api";
-import { refreshCookie, sessionCookie, sessionCookieOptions, tokenMaxAge } from "@/lib/session-cookies";
+import { accessTokenCookie, authCookieOptions, legacyAccessCookie, legacyRefreshCookie, refreshTokenCookie, tokenMaxAge } from "@/lib/auth-cookies";
 
 export async function proxy(request: NextRequest) {
-  const refreshToken = request.cookies.get(refreshCookie)?.value;
-  const accessToken = request.cookies.get(sessionCookie)?.value;
-  if (!refreshToken || tokenMaxAge(accessToken) > 15) return NextResponse.next();
   if (request.nextUrl.pathname === "/login" && request.method === "POST") return NextResponse.next();
 
+  const cookies = request.cookies;
+  const access = cookies.get(accessTokenCookie)?.value;
+  const refresh = cookies.get(refreshTokenCookie)?.value;
+  const oldAccess = cookies.get(legacyAccessCookie)?.value;
+  const oldRefresh = cookies.get(legacyRefreshCookie)?.value;
+  const updates = new Map<string, string>();
+  let accessToken = access;
+  let refreshToken = refresh;
+
+  if (oldAccess !== undefined) updates.set(legacyAccessCookie, "");
+  if (oldRefresh !== undefined) updates.set(legacyRefreshCookie, "");
+  if (!access && !refresh) {
+    if (oldAccess && tokenMaxAge(oldAccess)) {
+      accessToken = oldAccess;
+      updates.set(accessTokenCookie, oldAccess);
+    }
+    if (oldRefresh && tokenMaxAge(oldRefresh)) {
+      refreshToken = oldRefresh;
+      updates.set(refreshTokenCookie, oldRefresh);
+    }
+  }
+
+  if (refreshToken && tokenMaxAge(accessToken) <= 15) {
+    const token = await refreshAccess(refreshToken);
+    if (token === null) {
+      updates.set(accessTokenCookie, "");
+      updates.set(refreshTokenCookie, "");
+    } else if (token) {
+      updates.set(accessTokenCookie, token);
+    }
+  }
+  if (!updates.size) return NextResponse.next();
+
+  for (const [name, value] of updates) {
+    if (value && tokenMaxAge(value)) cookies.set(name, value);
+    else cookies.delete(name);
+  }
+  const next = NextResponse.next({ request: { headers: request.headers } });
+  next.headers.set("Cache-Control", "private, no-store");
+  for (const [name, value] of updates) {
+    next.cookies.set(name, value, authCookieOptions(tokenMaxAge(value)));
+  }
+  return next;
+}
+
+async function refreshAccess(refreshToken: string) {
   const response = await fetchBackend("/auth/refresh-token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refreshToken }),
   }).catch(() => null);
-  if (response?.status === 401 || response?.status === 400) {
-    request.cookies.delete(sessionCookie);
-    request.cookies.delete(refreshCookie);
-    const next = forward(request);
-    next.cookies.set(sessionCookie, "", sessionCookieOptions(0));
-    next.cookies.set(refreshCookie, "", sessionCookieOptions(0));
-    return next;
-  }
-  if (!response?.ok) return NextResponse.next();
+  if (response?.status === 401 || response?.status === 400) return null;
+  if (!response?.ok) return;
 
   const tokens = await response.json().catch(() => null);
   const token: unknown = tokens?.accessToken;
-  if (typeof token !== "string") return NextResponse.next();
-  const maxAge = tokenMaxAge(token);
-  if (!maxAge) return NextResponse.next();
-
-  request.cookies.set(sessionCookie, token);
-  const next = forward(request);
-  next.cookies.set(sessionCookie, token, sessionCookieOptions(maxAge));
-  return next;
-}
-
-function forward(request: NextRequest) {
-  const response = NextResponse.next({ request: { headers: request.headers } });
-  response.headers.set("Cache-Control", "private, no-store");
-  return response;
+  if (typeof token === "string" && tokenMaxAge(token)) return token;
 }
 
 export const config = {

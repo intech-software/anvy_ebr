@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { fetchBackend, sessionCookie } from "@/lib/auth";
+import { fetchBackend, accessTokenCookie } from "@/lib/auth";
 
 export const itemSchema = z.object({
   id: z.number().int().positive(),
@@ -42,7 +42,7 @@ export const itemImportPreviewSchema = z.object({
 export type ItemImportPreview = z.infer<typeof itemImportPreviewSchema>;
 
 export async function fetchItems(path: "" | `?${string}` | `/${number}` | "/template" | "/import" | "/import/preview", init?: RequestInit) {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
 
   const headers = new Headers(init?.headers);

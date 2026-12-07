@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
-import { fetchBackend, sessionCookie } from "@/lib/auth";
+import { fetchBackend, accessTokenCookie } from "@/lib/auth";
 
 export async function forwardProductionPhotoUpload(request: Request, path: string) {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) return new Response(null, { status: 401 });
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin") return new Response(null, { status: 403 });

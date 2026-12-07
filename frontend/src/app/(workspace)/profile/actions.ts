@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { fetchAuth, sessionCookie } from "@/lib/auth";
+import { fetchAuth, accessTokenCookie } from "@/lib/auth";
 
 export type PasswordFormState = {
   status: "idle" | "error" | "success";
@@ -13,7 +13,7 @@ export async function changePassword(
   _previous: PasswordFormState,
   formData: FormData,
 ): Promise<PasswordFormState> {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
 
   const currentPassword = formData.get("currentPassword");

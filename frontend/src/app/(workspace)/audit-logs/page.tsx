@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { fetchBackend, sessionCookie } from "@/lib/auth";
+import { fetchBackend, accessTokenCookie } from "@/lib/auth";
 
 const actions = { CREATE: "Tạo", UPDATE: "Cập nhật", DELETE: "Xóa" } as const;
 const resultSchema = z.object({
@@ -47,7 +47,7 @@ export default async function AuditLogsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
   const params = await searchParams;
   const keyword = typeof params.keyword === "string" ? params.keyword.trim().slice(0, 191) : "";
