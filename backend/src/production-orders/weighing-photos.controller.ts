@@ -6,6 +6,7 @@ import {
   Header,
   Headers,
   Param,
+  Query,
   Post,
   StreamableFile,
   UploadedFiles,
@@ -99,16 +100,19 @@ export class WeighingPhotosController {
     @Param('orderId') orderId: string,
     @Param('materialId') materialId: string,
     @Param('photoId') photoId: string,
+    @Query('size') size?: string,
     @Headers('authorization') authorization?: string,
   ) {
     await this.auth.getSessionUser(authorization);
-    return new StreamableFile(
-      await this.photos.get(
-        parseId(orderId),
-        parseId(materialId),
-        parseId(photoId),
-      ),
-      { type: 'image/webp' },
+    const { data, contentType, extension } = await this.photos.get(
+      parseId(orderId),
+      parseId(materialId),
+      parseId(photoId),
+      size === 'thumbnail',
     );
+    return new StreamableFile(data, {
+      type: contentType,
+      disposition: `inline; filename="anh-can-${parseId(photoId)}.${extension}"`,
+    });
   }
 }

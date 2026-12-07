@@ -221,9 +221,9 @@ function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { order
 export function WeighingPhotoThumbnail({ orderId, materialId, photoId, title, compact }: { orderId: number; materialId: number; photoId: number; title: string; compact?: boolean }) {
   const src = `/api/production-orders${weighingPhotosPath(orderId, materialId)}/${photoId}`;
   return (
-    <ImagePreview src={src} title={title} filename={`anh-can-${photoId}.webp`}>
+    <ImagePreview src={src} title={title} filename={`anh-can-${photoId}`}>
       <button type="button" className={`block cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-blue-600 ${compact ? "size-9 shrink-0" : "w-full"}`} aria-label={`Xem ${title}`}>
-        <Image unoptimized src={src} alt="" width={compact ? 36 : 200} height={compact ? 36 : 150}
+        <Image unoptimized src={`${src}?size=thumbnail`} alt="" width={compact ? 36 : 200} height={compact ? 36 : 150}
           className={`w-full rounded-md bg-gray-50 ${compact ? "aspect-square object-cover" : "aspect-[4/3] object-contain"}`} />
       </button>
     </ImagePreview>

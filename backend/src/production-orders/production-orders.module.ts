@@ -3,6 +3,7 @@ import { AuthModule } from '../auth/auth.module';
 import { HygieneChecksController } from './hygiene-checks.controller';
 import { HygieneChecksService } from './hygiene-checks.service';
 import { ProductionPhotoUploadGuard } from './production-photo-upload';
+import { ProductionPhotoStorageService } from './production-photo-storage.service';
 import { ProductionOrderImportToken } from './production-order-import-token';
 import { ProductionOrdersController } from './production-orders.controller';
 import { ProductionOrdersService } from './production-orders.service';
@@ -23,6 +24,7 @@ import { WeighingReportService } from './weighing-report.service';
     WeighingPhotosService,
     WeighingReportService,
     ProductionPhotoUploadGuard,
+    ProductionPhotoStorageService,
     HygieneChecksService,
   ],
 })

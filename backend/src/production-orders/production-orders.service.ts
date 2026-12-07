@@ -10,6 +10,7 @@ import { ItemType, Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type { ProductionOrderWorkbook } from './production-order-workbook';
+import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
 export const productionOrderPageSize = 50;
 
@@ -97,7 +98,10 @@ function auditValues(order: Order) {
 
 @Injectable()
 export class ProductionOrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly photoStorage: ProductionPhotoStorageService,
+  ) {}
 
   async list(page: number) {
     const orders = await this.prisma.productionOrders.findMany({
@@ -474,8 +478,20 @@ export class ProductionOrdersService {
   }
 
   async delete(actorId: number, id: number) {
-    await this.prisma.$transaction(async (tx) => {
+    const storageKeys = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, id);
+      const weighing = await tx.productionOrderWeighingPhotos.findMany({
+        where: {
+          material: { production_order_id: id },
+        },
+        select: { storage_key: true },
+      });
+      const hygiene = await tx.productionOrderHygieneCheckPhotos.findMany({
+        where: {
+          hygieneCheck: { production_order_id: id },
+        },
+        select: { storage_key: true },
+      });
       await tx.productionOrders.delete({ where: { id } });
       await writeAuditLog(tx, {
         actorId,
@@ -485,7 +501,9 @@ export class ProductionOrdersService {
         action: 'DELETE',
         oldValues: auditValues(order),
       });
+      return [...weighing, ...hygiene].map(({ storage_key }) => storage_key);
     });
+    await this.photoStorage.remove(storageKeys);
   }
 
   private async lockOrder(tx: Prisma.TransactionClient, id: number) {

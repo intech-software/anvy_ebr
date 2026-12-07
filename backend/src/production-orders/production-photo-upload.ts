@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import {
   BadRequestException,
@@ -36,7 +36,26 @@ export class ProductionPhotoUploadGuard implements CanActivate {
   }
 }
 
-export async function normalizeProductionPhotos(files: Express.Multer.File[]) {
+export type ProductionPhoto = {
+  path: string;
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  thumbnail: Buffer;
+};
+
+function productionPhotoThumbnail(image: sharp.Sharp) {
+  return image
+    .rotate()
+    .resize({
+      width: 320,
+      height: 320,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .webp({ quality: 76 })
+    .toBuffer();
+}
+
+export async function prepareProductionPhotos(files: Express.Multer.File[]) {
   if (
     files.length > maxProductionPhotos ||
     files.some((file) => !file.size || file.size > maxPhotoBytes)
@@ -46,27 +65,20 @@ export async function normalizeProductionPhotos(files: Express.Multer.File[]) {
     );
   }
 
-  const photos: Uint8Array<ArrayBuffer>[] = [];
+  const photos: ProductionPhoto[] = [];
   for (const file of files) {
     try {
-      const image = sharp(file.path, { limitInputPixels: 50_000_000 });
+      const image = sharp(await readFile(file.path), {
+        limitInputPixels: 50_000_000,
+      });
       const { format } = await image.metadata();
       if (format !== 'jpeg' && format !== 'png' && format !== 'webp')
         throw new Error('Unsupported photo format');
-      photos.push(
-        new Uint8Array(
-          await image
-            .rotate()
-            .resize({
-              width: 2048,
-              height: 2048,
-              fit: 'inside',
-              withoutEnlargement: true,
-            })
-            .webp({ quality: 88 })
-            .toBuffer(),
-        ),
-      );
+      photos.push({
+        path: file.path,
+        contentType: `image/${format}`,
+        thumbnail: await productionPhotoThumbnail(image),
+      });
     } catch {
       throw new BadRequestException(
         'Ảnh phải là tệp JPG, PNG hoặc WebP hợp lệ.',

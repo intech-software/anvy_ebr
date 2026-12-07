@@ -214,8 +214,8 @@ export function InlineHygieneChecks({ orderId, checks }: { orderId: number; chec
                       {check.photos.map(({ id }, index) => {
                         const src = `/api/production-orders${hygieneChecksPath(orderId)}/${check.id}/photos/${id}`;
                         const title = `Ảnh vệ sinh ${index + 1} · ${check.object_name}`;
-                        return <ImagePreview key={id} src={src} title={title} filename={`anh-ve-sinh-${id}.webp`}>
-                          <button type="button" aria-label={`Xem ${title}`} className="size-9 shrink-0 cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-blue-600"><Image unoptimized src={src} alt="" width={36} height={36} className="aspect-square w-full rounded-md bg-gray-50 object-cover" /></button>
+                        return <ImagePreview key={id} src={src} title={title} filename={`anh-ve-sinh-${id}`}>
+                          <button type="button" aria-label={`Xem ${title}`} className="size-9 shrink-0 cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-blue-600"><Image unoptimized src={`${src}?size=thumbnail`} alt="" width={36} height={36} className="aspect-square w-full rounded-md bg-gray-50 object-cover" /></button>
                         </ImagePreview>;
                       })}
                     </div>

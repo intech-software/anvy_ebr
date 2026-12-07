@@ -7,6 +7,7 @@ import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import sharp from 'sharp';
 import { PrismaService } from '../prisma.service';
 import { ProductionOrdersService } from './production-orders.service';
+import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
 const margin = 42;
 const ink = '#17243a';
@@ -123,6 +124,7 @@ export class WeighingReportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly orders: ProductionOrdersService,
+    private readonly storage: ProductionPhotoStorageService,
   ) {}
 
   async export(orderId: number) {
@@ -219,13 +221,21 @@ export class WeighingReportService {
         const image =
           await this.prisma.productionOrderWeighingPhotos.findUnique({
             where: { id: photo.id, material_id: photo.material.id },
-            select: { photo_data: true },
+            select: { storage_key: true },
           });
         if (!image)
           throw new ConflictException(
             'Ảnh cân đã thay đổi trong lúc xuất PDF. Vui lòng thử lại.',
           );
-        const jpeg = await sharp(image.photo_data)
+        const { data } = await this.storage.read(image.storage_key);
+        const jpeg = await sharp(data)
+          .rotate()
+          .resize({
+            width: 2048,
+            height: 2048,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
           .flatten({ background: '#fff' })
           .jpeg({ quality: 92 })
           .toBuffer();

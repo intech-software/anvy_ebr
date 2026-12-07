@@ -6,6 +6,7 @@ import {
   Header,
   Headers,
   Param,
+  Query,
   Patch,
   Post,
   StreamableFile,
@@ -97,15 +98,18 @@ export class HygieneChecksController {
     @Param('orderId') orderId: string,
     @Param('checkId') checkId: string,
     @Param('photoId') photoId: string,
+    @Query('size') size?: string,
   ) {
-    return new StreamableFile(
-      await this.checks.getPhoto(
-        parseId(orderId),
-        parseId(checkId),
-        parseId(photoId),
-      ),
-      { type: 'image/webp' },
+    const { data, contentType, extension } = await this.checks.getPhoto(
+      parseId(orderId),
+      parseId(checkId),
+      parseId(photoId),
+      size === 'thumbnail',
     );
+    return new StreamableFile(data, {
+      type: contentType,
+      disposition: `inline; filename="ve-sinh-${parseId(photoId)}.${extension}"`,
+    });
   }
 
   private async save(

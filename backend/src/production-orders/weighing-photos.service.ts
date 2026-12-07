@@ -7,7 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 
-import { normalizeProductionPhotos } from './production-photo-upload';
+import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
 const photoSummary = {
   id: true,
@@ -18,7 +18,10 @@ const photoSummary = {
 
 @Injectable()
 export class WeighingPhotosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: ProductionPhotoStorageService,
+  ) {}
 
   async list(orderId: number, materialId: number) {
     const material = await this.prisma.productionOrderMaterials.findUnique({
@@ -55,62 +58,71 @@ export class WeighingPhotosService {
         'Không tìm thấy nguyên liệu trong lệnh sản xuất.',
       );
 
-    const photos = await normalizeProductionPhotos(files);
-
     const createdAt = new Date();
-    return this.prisma.$transaction(
-      async (tx) => {
-        const [locked] = await tx.$queryRaw<{ id: number }[]>`
+    const persist = (keys: string[]) =>
+      this.prisma.$transaction(
+        async (tx) => {
+          const [order] = await tx.$queryRaw<{ id: number }[]>`
+          SELECT id FROM production_orders WHERE id = ${orderId} FOR UPDATE
+        `;
+          const [locked] = await tx.$queryRaw<{ id: number }[]>`
         SELECT id FROM production_order_materials WHERE id = ${materialId} AND production_order_id = ${orderId} FOR UPDATE
       `;
-        if (!locked)
-          throw new NotFoundException('Nguyên liệu không còn tồn tại.');
-        const photographer = await tx.users.findUnique({
-          where: { id: photographerId },
-          select: { name: true, username: true },
-        });
-        if (!photographer) throw new UnauthorizedException();
+          if (!order || !locked)
+            throw new NotFoundException('Nguyên liệu không còn tồn tại.');
+          const photographer = await tx.users.findUnique({
+            where: { id: photographerId },
+            select: { name: true, username: true },
+          });
+          if (!photographer) throw new UnauthorizedException();
 
-        // A retry from the same form should return the original weighing instead of creating another.
-        const previous = await tx.productionOrderWeighingPhotos.findMany({
-          where: { material_id: materialId, weighing_id: weighingId },
-          select: photoSummary,
-          orderBy: { id: 'asc' },
-        });
-        if (previous.length) return previous;
+          // A retry from the same form should return the original weighing instead of creating another.
+          const previous = await tx.productionOrderWeighingPhotos.findMany({
+            where: { material_id: materialId, weighing_id: weighingId },
+            select: photoSummary,
+            orderBy: { id: 'asc' },
+          });
+          if (previous.length) return { result: previous, usedUploads: false };
 
-        return Promise.all(
-          photos.map((photo) =>
-            tx.productionOrderWeighingPhotos.create({
-              data: {
-                material_id: materialId,
-                weighing_id: weighingId,
-                created_at: createdAt,
-                photographer_id: photographerId,
-                photographer_name:
-                  photographer.name?.trim() || photographer.username,
-                photo_data: photo,
-              },
-              select: photoSummary,
-            }),
-          ),
-        );
-      },
-      { timeout: 15_000 },
-    );
+          const result = await Promise.all(
+            keys.map((key) =>
+              tx.productionOrderWeighingPhotos.create({
+                data: {
+                  material_id: materialId,
+                  weighing_id: weighingId,
+                  created_at: createdAt,
+                  photographer_id: photographerId,
+                  photographer_name:
+                    photographer.name?.trim() || photographer.username,
+                  storage_key: key,
+                },
+                select: photoSummary,
+              }),
+            ),
+          );
+          return { result, usedUploads: true };
+        },
+        { timeout: 15_000 },
+      );
+    return this.storage.save(orderId, 'weighing', files, persist);
   }
 
-  async get(orderId: number, materialId: number, photoId: number) {
+  async get(
+    orderId: number,
+    materialId: number,
+    photoId: number,
+    thumbnail = false,
+  ) {
     const photo = await this.prisma.productionOrderWeighingPhotos.findUnique({
       where: {
         id: photoId,
         material_id: materialId,
         material: { production_order_id: orderId },
       },
-      select: { photo_data: true },
+      select: { storage_key: true },
     });
     if (!photo)
       throw new NotFoundException('Không tìm thấy ảnh cân của nguyên liệu.');
-    return photo.photo_data;
+    return this.storage.read(photo.storage_key, thumbnail);
   }
 }

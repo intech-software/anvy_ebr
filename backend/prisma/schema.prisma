@@ -128,7 +128,7 @@ model ProductionOrderWeighingPhotos {
   id                Int                      @id @default(autoincrement())
   material_id       Int
   weighing_id       String                   @db.Char(36)
-  photo_data        Bytes                    @db.MediumBlob
+  storage_key       String                   @db.VarChar(191)
   created_at        DateTime                 @default(now())
   photographer_id   Int?
   photographer_name String?                  @db.VarChar(191)
@@ -177,7 +177,7 @@ model ProductionOrderHygieneCheckPhotos {
   id               Int                          @id @default(autoincrement())
   hygiene_check_id Int
   upload_id        String                       @db.Char(36)
-  photo_data       Bytes                        @db.MediumBlob
+  storage_key      String                       @db.VarChar(191)
   hygieneCheck     ProductionOrderHygieneChecks @relation(fields: [hygiene_check_id], references: [id], onDelete: Cascade)
 
   @@index([hygiene_check_id, upload_id], map: "hygiene_check_photos_check_upload_idx")
