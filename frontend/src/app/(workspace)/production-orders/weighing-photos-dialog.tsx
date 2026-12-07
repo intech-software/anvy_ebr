@@ -17,7 +17,7 @@ const photoButton = `${secondaryButton} text-slate-900 shadow-xs`;
 type Material = { id: number; material_name: string; batch_number: string | null };
 type QueuedPhoto = { file: File; url: string };
 
-export function WeighingPhotosDialog({ orderId, material, morePhotos }: { orderId: number; material: Material; morePhotos?: number }) {
+export function WeighingPhotosDialog({ orderId, material, morePhotos, inline = false }: { orderId: number; material: Material; morePhotos?: number; inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const galleryOnly = morePhotos !== undefined;
   return (
@@ -26,7 +26,7 @@ export function WeighingPhotosDialog({ orderId, material, morePhotos }: { orderI
         {galleryOnly ? (
           <Button type="button" aria-label={`Xem tất cả ảnh của ${material.material_name}`} className={`h-9 px-2 text-xs ${secondaryButton}`}>+{morePhotos}</Button>
         ) : (
-          <Button type="button" className="h-auto justify-start gap-1.5 bg-transparent p-0 text-left font-medium whitespace-normal text-blue-700 hover:bg-transparent hover:underline has-[>svg]:px-0" title="Chụp ảnh cân">
+          <Button type="button" className={`h-auto justify-start gap-1.5 bg-transparent p-0 text-left whitespace-normal hover:bg-transparent hover:underline has-[>svg]:px-0 ${inline ? "font-normal text-current" : "font-medium text-blue-700"}`} title="Chụp ảnh cân">
             <Camera aria-hidden="true" className="size-4" />
             <span className="wrap-anywhere">{material.material_name}</span>
           </Button>

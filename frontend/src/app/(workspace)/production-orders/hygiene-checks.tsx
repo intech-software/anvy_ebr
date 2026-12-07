@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Camera, ClipboardCheck, ImagePlus, SquarePen, X } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { hygieneCheckSchema, hygieneChecksPath, hygieneStatuses, hygieneTypes, t
 import { uuid } from "@/lib/uuid";
 import { readHygieneObjectQr } from "@/lib/hygiene-object-qr";
 import { validateWeighingPhotos, weighingPhotoFormats } from "@/lib/weighing-photos";
+import { inlineTableClass } from "./inline-table";
 
 const outline = "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50";
 const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
@@ -24,8 +26,9 @@ export function HygieneCheckDialog({ orderId, check }: { orderId: number; check?
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
         {check ? (
-          <Button type="button" aria-label={`Sửa kiểm tra vệ sinh của ${check.object_name}`} title="Sửa" className={`size-8 p-0 has-[>svg]:px-0 ${outline}`}>
+          <Button type="button" className="h-8 px-3 text-xs" aria-label={`Sửa kiểm tra vệ sinh của ${check.object_name}`}>
             <SquarePen aria-hidden="true" className="size-3.5" />
+            Sửa
           </Button>
         ) : (
           <button type="button" className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
@@ -187,10 +190,58 @@ function HygieneCheckForm({ orderId, check, onSaved }: { orderId: number; check?
   );
 }
 
-export function InlineHygieneChecks({ orderId, checks }: { orderId: number; checks: HygieneCheck[] | undefined }) {
-  const cell = "px-3 py-2 align-top";
+function HygienePhotos({ orderId, check, compact = false }: { orderId: number; check: HygieneCheck; compact?: boolean }) {
+  if (!check.photos.length) return "—";
   return (
-    <section aria-labelledby="hygiene-checks-title" className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
+    <div className={compact ? "flex max-w-36 gap-1.5 overflow-auto pb-1" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
+      {check.photos.map(({ id }, index) => {
+        const src = `/api/production-orders${hygieneChecksPath(orderId)}/${check.id}/photos/${id}`;
+        const title = `Ảnh vệ sinh ${index + 1} · ${check.object_name}`;
+        return (
+          <ImagePreview key={id} src={src} title={title} filename={`anh-ve-sinh-${id}`}>
+            <button type="button" aria-label={`Xem ${title}`} className={`cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-blue-600 ${compact ? "size-9 shrink-0" : "w-full"}`}>
+              <Image unoptimized src={`${src}?size=thumbnail`} alt="" width={compact ? 36 : 160} height={compact ? 36 : 120}
+                className={`w-full rounded-md bg-gray-50 ${compact ? "aspect-square object-cover" : "aspect-[4/3] object-contain"}`} />
+            </button>
+          </ImagePreview>
+        );
+      })}
+    </div>
+  );
+}
+
+export function HygieneCheckDetail({ orderId, check, closeHref }: { orderId: number; check?: HygieneCheck; closeHref: string }) {
+  return (
+    <article aria-labelledby="hygiene-check-detail-title" className="mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-4">
+        <h2 id="hygiene-check-detail-title" className="text-xl font-bold text-blue-600 sm:text-2xl">
+          {check ? `Kiểm tra vệ sinh #${check.id}` : "Kiểm tra vệ sinh"}
+        </h2>
+        <div className="flex items-center gap-2">
+          {check && <HygieneCheckDialog orderId={orderId} check={check} />}
+          <Link href={closeHref} aria-label="Đóng chi tiết kiểm tra vệ sinh" title="Đóng chi tiết kiểm tra vệ sinh" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+            <X aria-hidden="true" size={16} />
+          </Link>
+        </div>
+      </header>
+      {check ? (
+        <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-3 gap-y-4 pt-4 text-sm md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)] [&_dd]:wrap-anywhere [&_dt]:font-semibold [&_dt]:text-gray-600">
+          <dt>Tên đối tượng</dt><dd>{check.object_name}</dd>
+          <dt>Loại vệ sinh</dt><dd>{hygieneTypes[check.cleaning_type]}</dd>
+          <dt>Trạng thái vệ sinh</dt><dd>{hygieneStatuses[check.status]}</dd>
+          <dt>Hình ảnh</dt><dd><HygienePhotos orderId={orderId} check={check} /></dd>
+          <dt>Người kiểm tra</dt><dd>{check.checker_name}</dd>
+          <dt>Thời điểm tạo</dt><dd><time dateTime={check.created_at}>{dateTime.format(new Date(check.created_at))}</time></dd>
+        </dl>
+      ) : <p role="alert" className="mt-4 rounded-md border border-dashed border-gray-200 p-6 text-center text-sm text-gray-600">Không thể tải chi tiết kiểm tra vệ sinh.</p>}
+    </article>
+  );
+}
+
+export function InlineHygieneChecks({ orderId, checks, orderHref }: { orderId: number; checks: HygieneCheck[] | undefined; orderHref: string }) {
+  const router = useRouter();
+  return (
+    <section aria-labelledby="hygiene-checks-title" className="mx-auto mt-4 w-full max-w-4xl min-w-0 rounded-md border border-gray-200 bg-white p-4 shadow-md">
       <div className="mb-4 flex items-center gap-3">
         <h2 id="hygiene-checks-title" className="text-sm font-semibold">Kiểm tra vệ sinh</h2>
         {checks && <span className="rounded-full bg-gray-200 px-3 py-1 text-sm font-semibold text-gray-700">{checks.length}</span>}
@@ -198,35 +249,28 @@ export function InlineHygieneChecks({ orderId, checks }: { orderId: number; chec
       {!checks?.length ? (
         <p role={checks ? undefined : "alert"} className="rounded-md border border-dashed border-gray-200 p-6 text-center text-sm text-gray-600">{checks ? "Chưa có dữ liệu kiểm tra vệ sinh." : "Không thể tải dữ liệu kiểm tra vệ sinh."}</p>
       ) : (
-        <div className="overflow-auto">
-          <table aria-label="Các lần kiểm tra vệ sinh" className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-gray-50"><tr>
-              {["Tên đối tượng", "Loại vệ sinh", "Trạng thái vệ sinh", "Hình ảnh", "Người kiểm tra", "Thời điểm tạo", "Thời điểm cập nhật", "Thao tác"].map((label) => <th key={label} scope="col" className={cell}>{label}</th>)}
+        <div className="overflow-x-auto">
+          <table aria-label="Các lần kiểm tra vệ sinh" className={`${inlineTableClass} min-w-[560px]`}>
+            <thead><tr>
+              {["Tên đối tượng", "Loại vệ sinh", "Trạng thái vệ sinh", "Hình ảnh", "Người kiểm tra"].map((label) => <th key={label} scope="col">{label}</th>)}
             </tr></thead>
-            <tbody>{checks.map((check) => (
-              <tr key={check.id} className="border-b border-gray-200">
-                <td className={`${cell} min-w-32 wrap-anywhere`}>{check.object_name}</td>
-                <td className={`${cell} whitespace-nowrap`}>{hygieneTypes[check.cleaning_type]}</td>
-                <td className={cell}><span className={`rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap ${check.status === "CLEAN" ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>{hygieneStatuses[check.status]}</span></td>
-                <td className={cell}>
-                  {check.photos.length ? (
-                    <div className="flex max-w-36 gap-1.5 overflow-auto pb-1">
-                      {check.photos.map(({ id }, index) => {
-                        const src = `/api/production-orders${hygieneChecksPath(orderId)}/${check.id}/photos/${id}`;
-                        const title = `Ảnh vệ sinh ${index + 1} · ${check.object_name}`;
-                        return <ImagePreview key={id} src={src} title={title} filename={`anh-ve-sinh-${id}`}>
-                          <button type="button" aria-label={`Xem ${title}`} className="size-9 shrink-0 cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-blue-600"><Image unoptimized src={`${src}?size=thumbnail`} alt="" width={36} height={36} className="aspect-square w-full rounded-md bg-gray-50 object-cover" /></button>
-                        </ImagePreview>;
-                      })}
-                    </div>
-                  ) : "—"}
-                </td>
-                <td className={`${cell} min-w-24 wrap-anywhere`}>{check.checker_name}</td>
-                <td className={`${cell} whitespace-nowrap`}><time dateTime={check.created_at}>{dateTime.format(new Date(check.created_at))}</time></td>
-                <td className={`${cell} whitespace-nowrap`}><time dateTime={check.updated_at}>{dateTime.format(new Date(check.updated_at))}</time></td>
-                <td className={cell}><HygieneCheckDialog orderId={orderId} check={check} /></td>
-              </tr>
-            ))}</tbody>
+            <tbody>{checks.map((check) => {
+              const href = `${orderHref}&hygieneCheck=${check.id}`;
+              return (
+                <tr key={check.id} className="cursor-pointer"
+                  onClick={(event) => {
+                    if (event.target instanceof Element && !event.target.closest("a, button, [role='dialog']")) router.push(href);
+                  }}>
+                  <td className="min-w-32 wrap-anywhere">
+                    <Link href={href} className="rounded-sm focus-visible:outline-2 focus-visible:outline-current">{check.object_name}</Link>
+                  </td>
+                  <td className="whitespace-nowrap">{hygieneTypes[check.cleaning_type]}</td>
+                  <td>{hygieneStatuses[check.status]}</td>
+                  <td><HygienePhotos orderId={orderId} check={check} compact /></td>
+                  <td className="min-w-24 wrap-anywhere">{check.checker_name}</td>
+                </tr>
+              );
+            })}</tbody>
           </table>
         </div>
       )}

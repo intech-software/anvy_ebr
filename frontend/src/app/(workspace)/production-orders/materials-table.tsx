@@ -1,4 +1,5 @@
 import type { ProductionOrderImportPreview, ProductionOrderMaterial } from "@/lib/production-orders";
+import { inlineTableClass } from "./inline-table";
 import { WeighingPhotosDialog, WeighingPhotoThumbnail } from "./weighing-photos-dialog";
 
 const numberFormatter = new Intl.NumberFormat("vi-VN");
@@ -18,12 +19,12 @@ export function OrderDate({ value }: { value: string | null }) {
 
 type Material = ProductionOrderImportPreview["materials"][number] & Partial<Pick<ProductionOrderMaterial, "id" | "photo_count" | "photo_previews">>;
 
-export function MaterialsTable({ materials, orderId, className = "" }: { materials: Material[]; orderId?: number; className?: string }) {
-  const cellClass = "px-3 py-2 align-top";
+export function MaterialsTable({ materials, orderId, inline = false, className = "" }: { materials: Material[]; orderId?: number; inline?: boolean; className?: string }) {
+  const cellClass = inline ? "" : "px-3 py-2 align-top";
   return (
     <div className={`mt-4 overflow-auto ${className}`}>
-      <table aria-label="Nguyên liệu trong phiếu cân" className="w-full min-w-[520px] text-left text-sm">
-        <thead className="sticky top-0 bg-gray-50">
+      <table aria-label="Nguyên liệu trong phiếu cân" className={`min-w-[520px] ${inline ? inlineTableClass : "w-full text-left text-sm"}`}>
+        <thead className={inline ? undefined : "sticky top-0 bg-gray-50"}>
           <tr>
             {["Tên nguyên liệu", "Số lô", "Hạn sử dụng", "Ghi chú"].map((label) => (
               <th key={label} scope="col" className={cellClass}>{label}</th>
@@ -33,10 +34,10 @@ export function MaterialsTable({ materials, orderId, className = "" }: { materia
         </thead>
         <tbody>
           {materials.map(({ id: materialId, ...material }, index) => (
-            <tr key={materialId ?? index} className="border-b border-gray-200">
+            <tr key={materialId ?? index} className={inline ? undefined : "border-b border-gray-200"}>
               <td className={`${cellClass} wrap-anywhere`}>
                 {orderId !== undefined && materialId !== undefined
-                  ? <WeighingPhotosDialog orderId={orderId} material={{ id: materialId, material_name: material.material_name, batch_number: material.batch_number }} />
+                  ? <WeighingPhotosDialog orderId={orderId} material={{ id: materialId, material_name: material.material_name, batch_number: material.batch_number }} inline={inline} />
                   : material.material_name}
               </td>
               <td className={`${cellClass} wrap-anywhere`}>{material.batch_number ?? "—"}</td>
