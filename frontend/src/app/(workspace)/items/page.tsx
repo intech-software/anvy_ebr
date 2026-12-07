@@ -2,11 +2,13 @@ import { ChevronRight, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { fetchItems, itemListSchema, itemSchema } from "@/lib/items";
-import { mixingActivityTemplatesSchema } from "@/lib/mixing-activity-templates";
+import { mixingActivityTemplateDetailSchema, mixingActivityTemplatesSchema } from "@/lib/mixing-activity-templates";
+import { z } from "zod";
 import { AddItemDialog } from "./add-item-dialog";
 import { DeleteItemDialog } from "./delete-item-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
 import { ItemsImportMenu } from "./items-import-menu";
+import { MixingActivityTemplateDetail } from "./mixing-activity-template-detail";
 import { MixingActivityTemplatesPanel } from "./mixing-activity-templates-panel";
 
 const buttonClass =
@@ -28,18 +30,24 @@ export default async function ItemsPage({
   const showDetails = selectedId !== null;
   const editing = params.view === "edit";
   const viewingMixingTemplates = params.view === "mixing-templates" && selectedId !== null;
-  function href({ id, view, listPage = page }: { id?: number; view?: string; listPage?: number } = {}) {
+  const templateId = viewingMixingTemplates && typeof params.template === "string"
+    ? z.int32().positive().safeParse(Number(params.template)).data
+    : undefined;
+  function href({ id, view, template, listPage = page }: { id?: number; view?: string; template?: number; listPage?: number } = {}) {
     const query = new URLSearchParams();
     if (listPage > 1) query.set("page", String(listPage));
     if (id !== undefined) query.set("item", String(id));
     if (view) query.set("view", view);
+    if (template !== undefined) query.set("template", String(template));
     return query.size ? `/items?${query}` : "/items";
   }
 
   const [listResponse, itemResponse, templatesResponse] = await Promise.all([
     fetchItems(page === 1 ? "" : `?page=${page}`),
     selectedId === null ? null : fetchItems(`/${selectedId}`),
-    viewingMixingTemplates ? fetchItems(`/${selectedId}/mixing-activity-templates`) : null,
+    selectedId === null ? null : fetchItems(templateId === undefined
+      ? `/${selectedId}/mixing-activity-templates`
+      : `/${selectedId}/mixing-activity-templates/${templateId}`),
   ]);
   const list = itemListSchema.safeParse(
     listResponse?.ok ? await listResponse.json().catch(() => null) : null,
@@ -47,9 +55,10 @@ export default async function ItemsPage({
   const selected = itemSchema.safeParse(
     itemResponse?.ok ? await itemResponse.json().catch(() => null) : null,
   ).data;
-  const templates = mixingActivityTemplatesSchema.safeParse(
-    templatesResponse?.ok ? await templatesResponse.json().catch(() => null) : null,
-  ).data;
+  const templatesPayload: unknown = templatesResponse?.ok ? await templatesResponse.json().catch(() => null) : null;
+  const templates = templateId === undefined ? mixingActivityTemplatesSchema.safeParse(templatesPayload).data : undefined;
+  const template = templateId === undefined ? undefined : mixingActivityTemplateDetailSchema.safeParse(templatesPayload).data;
+  const templateHref = (template: number) => href({ id: selectedId ?? undefined, view: "mixing-templates", template });
   const closeHref = href();
 
   const listPane = (
@@ -124,7 +133,11 @@ export default async function ItemsPage({
       <DetailLayout list={listPane}>
         <section aria-label="Chi tiết hàng hoá" className="h-full min-w-0 overflow-auto p-4">
           {selected && viewingMixingTemplates ? (
-            <MixingActivityTemplatesPanel item={selected} templates={templates} closeHref={href({ id: selected.id })} />
+            templateId === undefined ? (
+              <MixingActivityTemplatesPanel item={selected} templates={templates} closeHref={href({ id: selected.id })} detailHref={templateHref} />
+            ) : (
+              <MixingActivityTemplateDetail item={selected} template={template} closeHref={href({ id: selected.id })} />
+            )
           ) : (
             <>
               <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2">
@@ -200,6 +213,7 @@ export default async function ItemsPage({
                   {itemResponse?.status === 404 ? "Hàng hoá này không còn tồn tại." : "Không thể tải chi tiết hàng hoá."}
                 </p>
               )}
+              {selected && <MixingActivityTemplatesPanel item={selected} templates={templates} detailHref={templateHref} />}
             </>
           )}
         </section>

@@ -57,6 +57,7 @@ import {
 } from './items-workbook';
 import { ItemsService, itemPageSize } from './items.service';
 import { mixingActivityTemplateInput } from './mixing-activity-template.schema';
+import { mixingStageOperation } from './mixing-activity-stage.schema';
 
 const filtersSchema = z.object({
   q: z.string().trim().max(191).default(''),
@@ -241,6 +242,33 @@ export class ItemsController {
     }
     const actorId = await this.auth.getSessionUserId(authorization);
     return this.items.createMixingActivityTemplate(id, actorId, result.data);
+  }
+
+  @Get(':id/mixing-activity-templates/:templateId')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Xem chi tiết biểu mẫu pha chế' })
+  getMixingActivityTemplate(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('templateId', ParseIntPipe) templateId: number,
+  ) {
+    return this.items.getMixingActivityTemplate(id, templateId);
+  }
+
+  @Post(':id/mixing-activity-templates/:templateId/stages')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Quản lý giai đoạn của biểu mẫu pha chế' })
+  async changeMixingStage(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('templateId', ParseIntPipe) templateId: number,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const operation = mixingStageOperation.safeParse(body);
+    if (!operation.success)
+      throw new BadRequestException('Thông tin giai đoạn không hợp lệ.');
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.items.changeMixingStage(id, templateId, actorId, operation.data);
   }
 
   @Get(':id')

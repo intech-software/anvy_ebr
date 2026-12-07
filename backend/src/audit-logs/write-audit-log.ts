@@ -8,6 +8,7 @@ export async function writeAuditLog(
     entityType:
       | 'items'
       | 'mixing_activity_templates'
+      | 'mixing_activity_template_stages'
       | 'users'
       | 'departments'
       | 'roles'

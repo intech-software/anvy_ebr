@@ -12,3 +12,14 @@ export const mixingActivityTemplateSchema = z.object({
 
 export const mixingActivityTemplatesSchema = z.array(mixingActivityTemplateSchema);
 export type MixingActivityTemplate = z.infer<typeof mixingActivityTemplateSchema>;
+
+const stageSchema = z.object({ id: z.int32().positive(), stage_name: z.string(), stage_order: z.int32().positive() });
+export type MixingActivityStage = z.infer<typeof stageSchema>;
+export const mixingActivityTemplateDetailSchema = mixingActivityTemplateSchema.extend({ stages: z.array(stageSchema) });
+
+export type MixingStageOperation =
+  | { operation: "create"; stage_name: string; before_id?: number; submission_id: string }
+  | { operation: "duplicate"; stage_id: number; submission_id: string }
+  | { operation: "update"; stage_id: number; stage_name: string; stage_order: number }
+  | { operation: "move"; stage_id: number; target_id: number; direction: "up" | "down" }
+  | { operation: "delete"; stage_id: number };

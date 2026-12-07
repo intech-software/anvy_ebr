@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   InternalServerErrorException,
@@ -9,6 +10,7 @@ import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type { ItemWorkbookPreviewRow, ItemWorkbookRow } from './items-workbook';
 import type { MixingActivityTemplateInput } from './mixing-activity-template.schema';
+import type { MixingStageOperation } from './mixing-activity-stage.schema';
 
 export const itemPageSize = 50;
 const mixingActivityTemplateSummary = {
@@ -18,6 +20,15 @@ const mixingActivityTemplateSummary = {
   unit_of_measure: true,
   description: true,
 } satisfies Prisma.MixingActivityTemplatesSelect;
+
+const mixingStageSelect = {
+  id: true,
+  stage_name: true,
+  stage_order: true,
+} satisfies Prisma.MixingActivityTemplateStagesSelect;
+type MixingStage = Prisma.MixingActivityTemplateStagesGetPayload<{
+  select: typeof mixingStageSelect;
+}>;
 
 function validateItemId(id: number) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
@@ -130,6 +141,160 @@ export class ItemsService {
         },
       });
       return template;
+    });
+  }
+
+  async getMixingActivityTemplate(itemId: number, templateId: number) {
+    validateItemId(itemId);
+    validateItemId(templateId);
+    const template = await this.prisma.mixingActivityTemplates.findUnique({
+      where: { id: templateId, item_id: itemId },
+      select: {
+        ...mixingActivityTemplateSummary,
+        stages: { orderBy: { stage_order: 'asc' }, select: mixingStageSelect },
+      },
+    });
+    if (!template)
+      throw new NotFoundException('Không tìm thấy biểu mẫu pha chế.');
+    return template;
+  }
+
+  async changeMixingStage(
+    itemId: number,
+    templateId: number,
+    actorId: number,
+    data: MixingStageOperation,
+  ) {
+    validateItemId(itemId);
+    validateItemId(templateId);
+    await this.prisma.$transaction(async (tx) => {
+      const [template] = await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM mixing_activity_templates
+        WHERE id = ${templateId} AND item_id = ${itemId} FOR UPDATE
+      `;
+      if (!template)
+        throw new NotFoundException('Không tìm thấy biểu mẫu pha chế.');
+
+      if ('submission_id' in data) {
+        const existing = await tx.mixingActivityTemplateStages.findUnique({
+          where: {
+            template_id_submission_id: {
+              template_id: templateId,
+              submission_id: data.submission_id,
+            },
+          },
+          select: { id: true },
+        });
+        if (existing) return;
+      }
+
+      const stages = await tx.mixingActivityTemplateStages.findMany({
+        where: { template_id: templateId },
+        orderBy: { stage_order: 'asc' },
+        select: mixingStageSelect,
+      });
+      const findIndex = (id: number) => {
+        const index = stages.findIndex((stage) => stage.id === id);
+        if (index < 0)
+          throw new NotFoundException(
+            'Không tìm thấy giai đoạn trong biểu mẫu này.',
+          );
+        return index;
+      };
+      const index = data.operation === 'create' ? -1 : findIndex(data.stage_id);
+      const previous = stages[index];
+      let stage: MixingStage;
+      let position: number;
+      if (data.operation === 'create' || data.operation === 'duplicate') {
+        position =
+          data.operation === 'duplicate'
+            ? index + 1
+            : data.before_id === undefined
+              ? stages.length
+              : findIndex(data.before_id);
+        stage = await tx.mixingActivityTemplateStages.create({
+          data: {
+            template_id: templateId,
+            submission_id: data.submission_id,
+            stage_name:
+              data.operation === 'create'
+                ? data.stage_name
+                : previous.stage_name,
+            stage_order: stages.length + 1,
+          },
+          select: mixingStageSelect,
+        });
+      } else {
+        stage = previous;
+        if (data.operation === 'delete') {
+          await tx.mixingActivityTemplateStages.delete({
+            where: { id: stage.id },
+          });
+          position = -1;
+        } else if (data.operation === 'move') {
+          position = findIndex(data.target_id);
+          if (position === index) return;
+          if (Math.abs(position - index) !== 1)
+            throw new ConflictException(
+              'Thứ tự giai đoạn đã thay đổi. Vui lòng tải lại biểu mẫu.',
+            );
+          if (position < index !== (data.direction === 'up')) return;
+        } else {
+          position = data.stage_order - 1;
+          if (position >= stages.length)
+            throw new BadRequestException(
+              'Thứ tự vượt quá số giai đoạn trong biểu mẫu.',
+            );
+          if (position === index && data.stage_name === stage.stage_name)
+            return;
+          if (data.stage_name !== stage.stage_name)
+            stage = await tx.mixingActivityTemplateStages.update({
+              where: { id: stage.id },
+              data: { stage_name: data.stage_name },
+              select: mixingStageSelect,
+            });
+        }
+        stages.splice(index, 1);
+      }
+
+      if (position >= 0) stages.splice(position, 0, stage);
+      const changedOrders = stages.flatMap((entry, index) =>
+        entry.stage_order === index + 1
+          ? []
+          : [{ id: entry.id, order: index + 1 }],
+      );
+      // Free the affected positions before assigning their final values.
+      for (const { id } of changedOrders)
+        await tx.mixingActivityTemplateStages.update({
+          where: { id },
+          data: { stage_order: -id },
+        });
+      for (const { id, order } of changedOrders)
+        await tx.mixingActivityTemplateStages.update({
+          where: { id },
+          data: { stage_order: order },
+        });
+
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'mixing_activity_template_stages',
+        entityId: stage.id,
+        entityName: stage.stage_name,
+        action:
+          'submission_id' in data
+            ? 'CREATE'
+            : data.operation === 'delete'
+              ? 'DELETE'
+              : 'UPDATE',
+        oldValues:
+          data.operation === 'create' || data.operation === 'duplicate'
+            ? undefined
+            : { template_id: templateId, ...previous },
+        newValues:
+          position < 0
+            ? undefined
+            : { template_id: templateId, ...stage, stage_order: position + 1 },
+      });
     });
   }
 

@@ -17,3 +17,8 @@ Các đường dẫn sau tính từ thư mục gốc của repo `anvy_ebr`.
 3. Giữ các yêu cầu cụ thể của người dùng và điều chỉnh theo dữ liệu, tên trường, API và cấu hình thực tế của ANVY EBR. Với thay đổi dùng chung như xác thực, tải ảnh hoặc migration, kiểm tra cả các nơi đang gọi hoặc phụ thuộc vào phần đó.
 4. Dùng repo HRM làm nguồn tham khảo chỉ đọc. Thực hiện thay đổi trong `anvy_ebr` và lấy cấu hình từ môi trường của ANVY EBR. Khi thiếu repo HRM hoặc chức năng tương ứng, tiếp tục dựa trên mã nguồn hiện có và ghi rõ phần đã phải tự quyết định.
 5. Kiểm tra kết quả qua luồng sử dụng thực tế. Khi bàn giao, nêu chức năng hoặc tệp HRM đã tham khảo và các khác biệt có ảnh hưởng đến cách sử dụng.
+
+## Component giao diện
+
+- Ưu tiên shadcn/ui khi tạo hoặc sửa giao diện, ví dụ nút, biểu mẫu, hộp thoại, menu và bảng.
+- Tái sử dụng component phù hợp đã có trong `frontend/src/components/ui/`. Khi dự án thiếu component cần thiết, ưu tiên thêm component tương ứng của shadcn/ui và áp dụng quy ước giao diện hiện có của ANVY EBR.

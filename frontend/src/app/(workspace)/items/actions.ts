@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
-import { mixingActivityTemplateSchema } from "@/lib/mixing-activity-templates";
+import { mixingActivityTemplateSchema, type MixingStageOperation } from "@/lib/mixing-activity-templates";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
   const rawMonths = formData.get("shelf_life_months");
@@ -75,6 +75,25 @@ export async function createMixingActivityTemplate(itemId: number, data: FormDat
   }
   refresh();
   return "";
+}
+
+export async function changeMixingStage(itemId: number, templateId: number, operation: MixingStageOperation) {
+  const id = z.int32().positive();
+  if (!id.safeParse(itemId).success || !id.safeParse(templateId).success) return "Không tìm thấy biểu mẫu pha chế.";
+  const response = await fetchItems(`/${itemId}/mixing-activity-templates/${templateId}/stages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(operation),
+  });
+  if (response?.ok) {
+    refresh();
+    return "";
+  }
+  if (response && response.status >= 400 && response.status < 500) {
+    const parsed = z.object({ message: z.string() }).safeParse(await response.json().catch(() => null));
+    if (parsed.success) return parsed.data.message;
+  }
+  return "Không thể lưu thay đổi giai đoạn. Vui lòng thử lại.";
 }
 
 type ImportError = { status: "error"; message: string; errors?: { row: number; message: string }[] };
