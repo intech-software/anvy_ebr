@@ -492,6 +492,10 @@ export class ProductionOrdersService {
         },
         select: { storage_key: true },
       });
+      const mixing = await tx.productionOrderMixingStepPhotos.findMany({
+        where: { step: { stage: { record: { production_order_id: id } } } },
+        select: { storage_key: true },
+      });
       await tx.productionOrders.delete({ where: { id } });
       await writeAuditLog(tx, {
         actorId,
@@ -501,7 +505,9 @@ export class ProductionOrdersService {
         action: 'DELETE',
         oldValues: auditValues(order),
       });
-      return [...weighing, ...hygiene].map(({ storage_key }) => storage_key);
+      return [...weighing, ...hygiene, ...mixing].map(
+        ({ storage_key }) => storage_key,
+      );
     });
     await this.photoStorage.remove(storageKeys);
   }

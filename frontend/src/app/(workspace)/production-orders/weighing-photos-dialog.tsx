@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Camera, ImagePlus, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ImagePreview } from "@/components/image-preview";
 import { uuid } from "@/lib/uuid";
@@ -34,17 +34,32 @@ export function WeighingPhotosDialog({ orderId, material, morePhotos, inline = f
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
-        <WeighingPhotosForm key={material.id} orderId={orderId} material={material} galleryOnly={galleryOnly} onSaved={() => setOpen(false)} />
+        <ProductionPhotoForm key={material.id}
+          title={galleryOnly ? "Ảnh đã chụp" : "Chụp ảnh cân"}
+          description={`${material.material_name}${material.batch_number ? ` · Số lô ${material.batch_number}` : ""}`}
+          uploadField="weighing_id"
+          savePhotos={galleryOnly ? undefined : (data) => saveWeighingPhotos(orderId, material.id, data)}
+          onSaved={() => setOpen(false)}>
+          {galleryOnly && <SavedWeighingPhotos orderId={orderId} materialId={material.id} />}
+        </ProductionPhotoForm>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { orderId: number; material: Material; galleryOnly: boolean; onSaved: () => void }) {
+export function ProductionPhotoForm({ title, description, uploadField, savePhotos, onSaved, filenamePrefix = "anh-can", children }: {
+  title: string;
+  description: string;
+  uploadField: string;
+  savePhotos?: (data: FormData) => Promise<{ photos?: unknown[]; error?: string }>;
+  onSaved: () => void;
+  filenamePrefix?: string;
+  children?: ReactNode;
+}) {
   const router = useRouter();
   const [queued, setQueued] = useState<QueuedPhoto[]>([]);
   const queue = useRef<QueuedPhoto[]>([]);
-  const weighingId = useRef<string | null>(null);
+  const uploadId = useRef<string | null>(null);
   const [error, setError] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
   const [startingCamera, setStartingCamera] = useState(false);
@@ -54,7 +69,6 @@ function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { order
   const stream = useRef<MediaStream | null>(null);
   const captureInput = useRef<HTMLInputElement>(null);
   const filesInput = useRef<HTMLInputElement>(null);
-  const materialId = material.id;
 
   useEffect(() => () => {
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -67,7 +81,7 @@ function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { order
     setError(message);
     if (message) return;
     queue.current = [...queue.current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))];
-    weighingId.current = null;
+    uploadId.current = null;
     setQueued(queue.current);
   }
 
@@ -79,7 +93,7 @@ function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { order
   function removePhoto(photo: QueuedPhoto) {
     URL.revokeObjectURL(photo.url);
     queue.current = queue.current.filter(({ url }) => url !== photo.url);
-    weighingId.current = null;
+    uploadId.current = null;
     setQueued(queue.current);
     setError("");
   }
@@ -134,31 +148,31 @@ function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { order
     canvas.toBlob((blob) => {
       if (!video.current) return;
       setCapturing(false);
-      if (blob) addFiles([new File([blob], `anh-can-${Date.now()}.jpg`, { type: "image/jpeg" })]);
+      if (blob) addFiles([new File([blob], `${filenamePrefix}-${Date.now()}.jpg`, { type: "image/jpeg" })]);
       else setError("Không thể chụp ảnh. Vui lòng thử lại.");
     }, "image/jpeg", 0.92);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || capturing || !queue.current.length) return;
+    if (!savePhotos || pending || capturing || !queue.current.length) return;
     const data = new FormData();
-    weighingId.current ??= uuid();
-    data.set("weighing_id", weighingId.current);
+    uploadId.current ??= uuid();
+    data.set(uploadField, uploadId.current);
     queue.current.forEach(({ file }) => data.append("photos", file));
     stopCamera();
     setError("");
     startTransition(async () => {
       try {
-        const result = await saveWeighingPhotos(orderId, materialId, data);
+        const result = await savePhotos(data);
         if (!result.photos) {
-          setError(result.error);
+          setError(result.error ?? "Không thể lưu ảnh. Vui lòng thử lại.");
           return;
         }
         onSaved();
         router.refresh();
       } catch {
-        setError("Không thể lưu ảnh cân. Vui lòng thử lại.");
+        setError("Không thể lưu ảnh. Vui lòng thử lại.");
       }
     });
   }
@@ -169,19 +183,17 @@ function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { order
       onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
       className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-2xl -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg"
     >
-      <Dialog.Title className="pr-8 text-lg font-semibold">{galleryOnly ? "Ảnh đã chụp" : "Chụp ảnh cân"}</Dialog.Title>
-      <Dialog.Description className="mt-1 text-sm wrap-anywhere text-gray-600">
-        {material.material_name}{material.batch_number ? ` · Số lô ${material.batch_number}` : ""}
-      </Dialog.Description>
+      <Dialog.Title className="pr-8 text-lg font-semibold">{title}</Dialog.Title>
+      <Dialog.Description className="mt-1 text-sm wrap-anywhere text-gray-600">{description}</Dialog.Description>
       <Dialog.Close asChild>
         <button type="button" disabled={pending} aria-label="Đóng hộp thoại" className="absolute top-3 right-3 grid size-8 place-items-center rounded-md text-gray-600 hover:bg-gray-100 disabled:opacity-50">
           <X aria-hidden="true" className="size-4" />
         </button>
       </Dialog.Close>
-      {!galleryOnly && <form onSubmit={submit} className="mt-4 space-y-4">
+      {savePhotos && <form onSubmit={submit} className="mt-4 space-y-4">
         <input ref={captureInput} type="file" accept={weighingPhotoFormats} capture="environment" onChange={chooseFiles} hidden />
         <input ref={filesInput} type="file" accept={weighingPhotoFormats} multiple onChange={chooseFiles} hidden />
-        <video ref={video} autoPlay muted playsInline aria-label="Camera chụp ảnh cân" className={cameraOpen ? "max-h-72 w-full rounded-md bg-black" : "hidden"} />
+        <video ref={video} autoPlay muted playsInline aria-label={`Camera · ${title}`} className={cameraOpen ? "max-h-72 w-full rounded-md bg-black" : "hidden"} />
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={pending || startingCamera || capturing} onClick={cameraOpen ? capturePhoto : startCamera} className={photoButton}>
             <Camera aria-hidden="true" /> {startingCamera ? "Đang mở camera…" : "Chụp ảnh"}
@@ -213,7 +225,7 @@ function WeighingPhotosForm({ orderId, material, galleryOnly, onSaved }: { order
           <Button type="submit" disabled={pending || startingCamera || capturing || !queued.length}>{pending ? "Đang lưu…" : `Lưu ảnh${queued.length ? ` (${queued.length})` : ""}`}</Button>
         </div>
       </form>}
-      {galleryOnly && <SavedWeighingPhotos orderId={orderId} materialId={materialId} />}
+      {children}
     </Dialog.Content>
   );
 }

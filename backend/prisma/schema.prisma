@@ -151,11 +151,65 @@ model ProductionOrders {
   creator         Users?    @relation(fields: [creator_id], references: [id], onDelete: SetNull)
   materials       ProductionOrderMaterials[]
   hygieneChecks   ProductionOrderHygieneChecks[]
+  mixingRecords   ProductionOrderMixingRecords[]
 
   @@index([item_id])
   @@index([creator_id])
   @@index([created_at, id])
   @@map("production_orders")
+}
+
+model ProductionOrderMixingRecords {
+  id                  Int      @id @default(autoincrement())
+  production_order_id Int
+  submission_id       String   @db.Char(36)
+  source_template_id  Int
+  template_version    Int
+  description         String   @db.Text
+  creator_name        String   @db.VarChar(191)
+  created_at          DateTime @default(now())
+  order               ProductionOrders @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
+  stages              ProductionOrderMixingStages[]
+
+  @@unique([production_order_id, submission_id], map: "po_mixing_order_submission_key")
+  @@map("production_order_mixing_records")
+}
+
+model ProductionOrderMixingStages {
+  id          Int    @id @default(autoincrement())
+  record_id   Int
+  stage_name  String @db.VarChar(255)
+  stage_order Int
+  record      ProductionOrderMixingRecords @relation(fields: [record_id], references: [id], onDelete: Cascade)
+  steps       ProductionOrderMixingSteps[]
+
+  @@unique([record_id, stage_order], map: "po_mixing_stage_order_key")
+  @@map("production_order_mixing_stages")
+}
+
+model ProductionOrderMixingSteps {
+  id          Int    @id @default(autoincrement())
+  stage_id    Int
+  step_name   String @db.VarChar(255)
+  step_order  Int
+  stage       ProductionOrderMixingStages @relation(fields: [stage_id], references: [id], onDelete: Cascade)
+  photos      ProductionOrderMixingStepPhotos[]
+
+  @@unique([stage_id, step_order], map: "po_mixing_step_order_key")
+  @@map("production_order_mixing_steps")
+}
+
+model ProductionOrderMixingStepPhotos {
+  id                Int      @id @default(autoincrement())
+  step_id           Int
+  upload_id         String   @db.Char(36)
+  storage_key       String   @db.VarChar(191)
+  photographer_name String   @db.VarChar(191)
+  created_at        DateTime @default(now())
+  step              ProductionOrderMixingSteps @relation(fields: [step_id], references: [id], onDelete: Cascade)
+
+  @@index([step_id, upload_id], map: "po_mixing_photo_step_upload_idx")
+  @@map("production_order_mixing_step_photos")
 }
 
 model ProductionOrderMaterials {

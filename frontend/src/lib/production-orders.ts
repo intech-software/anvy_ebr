@@ -66,16 +66,18 @@ export type ProductionOrder = z.infer<typeof productionOrderSchema>;
 export type OrderProduct = z.infer<typeof productSchema>;
 export type OrderProductPage = { items: OrderProduct[]; hasMore: boolean };
 
-export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit" | "materials" | "import") {
+export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit" | "materials" | "import" | "mixing", mixingRecord?: number) {
   const query = new URLSearchParams();
   if (page > 1) query.set("page", String(page));
   if (id !== undefined) query.set("order", String(id));
   if (view) query.set("view", view);
+  if (mixingRecord !== undefined) query.set("mixingRecord", String(mixingRecord));
   return query.size ? `/?${query}` : "/";
 }
 
 type PhotoSizeQuery = "" | "?size=thumbnail";
-type ProductionOrderPath = "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/weighing-report.pdf` | `/${number}/materials` | `/${number}/materials/${number}/photos` | `/${number}/materials/${number}/photos/${number}${PhotoSizeQuery}` | `/${number}/hygiene-checks` | `/${number}/hygiene-checks/${number}/photos/${number}${PhotoSizeQuery}`;
+type MixingRecordPath = `/${number}/mixing-records${"" | `/${number}` | `/${number}/steps/${number}/photos/${number}${PhotoSizeQuery}`}`;
+type ProductionOrderPath = "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/weighing-report.pdf` | `/${number}/materials` | `/${number}/materials/${number}/photos` | `/${number}/materials/${number}/photos/${number}${PhotoSizeQuery}` | `/${number}/hygiene-checks` | `/${number}/hygiene-checks/${number}/photos/${number}${PhotoSizeQuery}` | MixingRecordPath;
 
 export async function fetchProductionOrders(path: ProductionOrderPath, init?: RequestInit) {
   const token = (await cookies()).get(accessTokenCookie)?.value;

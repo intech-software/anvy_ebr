@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Download, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { hygieneChecksPath, hygieneChecksSchema, hygieneIdSchema } from "@/lib/hygiene-checks";
+import { mixingRecordId, mixingRecordSchema, mixingRecordsListSchema, mixingRecordsPath } from "@/lib/mixing-records";
 import {
   fetchProductionOrders,
   productionOrderListSchema,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/production-orders";
 import { searchOrderProducts } from "./production-orders/actions";
 import { MaterialDialog } from "./production-orders/material-dialog";
+import { MixingRecordDetail, MixingRecordsPanel } from "./production-orders/mixing-records-panel";
 import { HygieneCheckDetail, HygieneCheckDialog, InlineHygieneChecks } from "./production-orders/hygiene-checks";
 import { formatBatchSize, MaterialsTable, OrderDate } from "./production-orders/materials-table";
 import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
@@ -38,9 +40,9 @@ function ProductLink({ item }: { item: ProductionOrder["item"] }) {
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string | string[]; order?: string | string[]; view?: string | string[]; hygieneCheck?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; order?: string | string[]; view?: string | string[]; hygieneCheck?: string | string[]; mixingRecord?: string | string[] }>;
 }) {
-  const { page: requestedPage, order: requestedOrder, view, hygieneCheck: requestedCheck } = await searchParams;
+  const { page: requestedPage, order: requestedOrder, view, hygieneCheck: requestedCheck, mixingRecord: requestedRecord } = await searchParams;
   const rawPage = typeof requestedPage === "string" ? Number(requestedPage) : 1;
   const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 42_949_672 ? rawPage : 1;
   const rawId = typeof requestedOrder === "string" ? Number(requestedOrder) : 0;
@@ -48,20 +50,24 @@ export default async function Home({
   const creating = view === "new";
   const editing = view === "edit" && selectedId !== undefined;
   const viewingMaterials = view === "materials" && selectedId !== undefined;
+  const viewingMixing = view === "mixing" && selectedId !== undefined;
+  const recordId = viewingMixing && typeof requestedRecord === "string" ? mixingRecordId.safeParse(Number(requestedRecord)).data : undefined;
   const hygieneCheckId = typeof requestedCheck === "string" ? hygieneIdSchema.safeParse(Number(requestedCheck)).data : undefined;
   const viewingHygieneCheck = hygieneCheckId !== undefined && selectedId !== undefined && !view;
-  const [response, detailResponse, products, materialsResponse, hygieneResponse] = await Promise.all([
+  const [response, detailResponse, products, materialsResponse, hygieneResponse, mixingResponse] = await Promise.all([
     fetchProductionOrders(`?page=${page}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating || editing ? searchOrderProducts("", 1) : null,
-    selectedId === undefined || viewingHygieneCheck ? null : fetchProductionOrders(`/${selectedId}/materials`),
-    selectedId === undefined || viewingMaterials ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
+    selectedId === undefined || viewingHygieneCheck || viewingMixing ? null : fetchProductionOrders(`/${selectedId}/materials`),
+    selectedId === undefined || viewingMaterials || viewingMixing ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
+    viewingMixing ? fetchProductionOrders(recordId === undefined ? mixingRecordsPath(selectedId) : `${mixingRecordsPath(selectedId)}/${recordId}`) : null,
   ]);
   const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
   const data = result.data;
   const selected = productionOrderSchema.safeParse(detailResponse?.ok ? await detailResponse.json().catch(() => null) : null).data;
   const materials = productionOrderMaterialsSchema.safeParse(materialsResponse?.ok ? await materialsResponse.json().catch(() => null) : null).data;
   const hygieneChecks = hygieneChecksSchema.safeParse(hygieneResponse?.ok ? await hygieneResponse.json().catch(() => null) : null).data;
+  const mixingPayload: unknown = mixingResponse?.ok ? await mixingResponse.json().catch(() => null) : null;
   const listHref = productionOrdersHref(page);
   const detailHref = productionOrdersHref(page, selectedId);
   const selectedCheck = viewingHygieneCheck ? hygieneChecks?.find(({ id }) => id === hygieneCheckId) : undefined;
@@ -127,6 +133,9 @@ export default async function Home({
             <OrderMaterials key={selected.id} order={selected} materials={materials} closeHref={detailHref} />
           ) : selected && viewingHygieneCheck ? (
             <HygieneCheckDetail key={hygieneCheckId} orderId={selected.id} check={selectedCheck} closeHref={detailHref} />
+          ) : selected && viewingMixing ? (
+            recordId === undefined ? <MixingRecordsPanel order={selected} list={mixingRecordsListSchema.safeParse(mixingPayload).data} page={page} closeHref={detailHref} />
+              : <MixingRecordDetail order={selected} record={mixingRecordSchema.safeParse(mixingPayload).data} listHref={productionOrdersHref(page, selected.id, "mixing")} />
           ) : (
             <>
               <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
@@ -164,7 +173,7 @@ export default async function Home({
               </header>
               {selected ? (
                 <>
-                  <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} />
+                  <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} mixingHref={productionOrdersHref(page, selected.id, "mixing")} />
                   <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
                   <OrderMaterials key={selected.id} order={selected} materials={materials} />
                 </>
@@ -241,7 +250,7 @@ function GroupedOrderList({
   );
 }
 
-function OrderDetail({ order, materialsHref }: { order: ProductionOrder; materialsHref: string }) {
+function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOrder; materialsHref: string; mixingHref: string }) {
   const fields = [
     ["Mã sản phẩm", <ProductLink key="product" item={order.item} />],
     ["Mã lệnh", order.order_code ?? "—"],
@@ -265,6 +274,10 @@ function OrderDetail({ order, materialsHref }: { order: ProductionOrder; materia
           Chụp ảnh cân
         </Link>
         <HygieneCheckDialog orderId={order.id} />
+        <Link href={mixingHref} className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+          <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><FileText aria-hidden="true" className="size-5" /></span>
+          Phiếu pha chế
+        </Link>
       </div>
       <dl className="space-y-4 py-4 text-sm">
         {fields.map(([label, value]) => (
