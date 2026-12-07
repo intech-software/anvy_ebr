@@ -81,9 +81,26 @@ model Items {
   carton_size       String?  @db.VarChar(191)
   shelf_life_months Int?
   productionOrders ProductionOrders[]
+  mixingActivityTemplates MixingActivityTemplates[]
 
   @@unique([item_code, item_type])
   @@map("items")
+}
+
+model MixingActivityTemplates {
+  id              Int      @id @default(autoincrement())
+  item_id         Int
+  submission_id   String   @db.Char(36)
+  version         Int
+  batch_size      Decimal  @db.Decimal(18, 3)
+  unit_of_measure String   @db.VarChar(50)
+  description     String   @db.Text
+  created_at      DateTime @default(now())
+  item            Items    @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@unique([item_id, submission_id], map: "mixing_activity_templates_item_submission_key")
+  @@index([item_id, version, id], map: "mixing_activity_templates_item_version_idx")
+  @@map("mixing_activity_templates")
 }
 
 model ProductionOrders {

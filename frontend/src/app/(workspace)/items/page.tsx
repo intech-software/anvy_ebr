@@ -1,11 +1,13 @@
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { fetchItems, itemListSchema, itemSchema } from "@/lib/items";
+import { mixingActivityTemplatesSchema } from "@/lib/mixing-activity-templates";
 import { AddItemDialog } from "./add-item-dialog";
 import { DeleteItemDialog } from "./delete-item-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
 import { ItemsImportMenu } from "./items-import-menu";
+import { MixingActivityTemplatesPanel } from "./mixing-activity-templates-panel";
 
 const buttonClass =
   "inline-flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50";
@@ -25,6 +27,7 @@ export default async function ItemsPage({
     : null;
   const showDetails = selectedId !== null;
   const editing = params.view === "edit";
+  const viewingMixingTemplates = params.view === "mixing-templates" && selectedId !== null;
   function href({ id, view, listPage = page }: { id?: number; view?: string; listPage?: number } = {}) {
     const query = new URLSearchParams();
     if (listPage > 1) query.set("page", String(listPage));
@@ -33,15 +36,19 @@ export default async function ItemsPage({
     return query.size ? `/items?${query}` : "/items";
   }
 
-  const [listResponse, itemResponse] = await Promise.all([
+  const [listResponse, itemResponse, templatesResponse] = await Promise.all([
     fetchItems(page === 1 ? "" : `?page=${page}`),
     selectedId === null ? null : fetchItems(`/${selectedId}`),
+    viewingMixingTemplates ? fetchItems(`/${selectedId}/mixing-activity-templates`) : null,
   ]);
   const list = itemListSchema.safeParse(
     listResponse?.ok ? await listResponse.json().catch(() => null) : null,
   );
   const selected = itemSchema.safeParse(
     itemResponse?.ok ? await itemResponse.json().catch(() => null) : null,
+  ).data;
+  const templates = mixingActivityTemplatesSchema.safeParse(
+    templatesResponse?.ok ? await templatesResponse.json().catch(() => null) : null,
   ).data;
   const closeHref = href();
 
@@ -115,73 +122,85 @@ export default async function ItemsPage({
   return (
     <section className="m-2 h-[calc(100%_-_1rem)] overflow-hidden rounded-lg bg-white shadow-md">
       <DetailLayout list={listPane}>
-        <section aria-label="Chi tiết hàng hoá" className="min-w-0 p-4">
-          <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
-            <nav aria-label="Đường dẫn chi tiết hàng hoá" className="flex min-w-0 items-center gap-2 text-sm">
-              <Link href={closeHref} className="min-w-0 truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
-                Danh mục hàng hoá
-              </Link>
-              <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-gray-500" />
-              <span aria-current="page" className="min-w-0 truncate text-gray-600" title={selected?.item_code}>
-                {selected?.item_code ?? "Chi tiết"}
-              </span>
-            </nav>
-            <div className="flex shrink-0 items-center gap-2">
-              {selected && (
-                <EditItemDialog
-                  key={selected.id}
-                  item={selected}
-                  open={editing}
-                  editHref={href({ id: selected.id, view: "edit" })}
-                  detailHref={href({ id: selected.id })}
-                  listPage={page}
-                />
-              )}
-              {selected && (
-                <DeleteItemDialog
-                  key={`delete-${selected.id}`}
-                  id={selected.id}
-                  name={selected.item_name}
-                  listPage={page}
-                />
-              )}
-              <Link
-                href={closeHref}
-                aria-label="Đóng chi tiết"
-                title="Đóng chi tiết"
-                className="grid size-9 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-              >
-                <X aria-hidden="true" size={20} />
-              </Link>
-            </div>
-          </header>
-
-          {selected ? (
-            <article className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
-              <h2 className="border-b border-gray-300 pb-3 text-center text-xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-2xl">
-                {selected.item_code} - {selected.item_name}
-              </h2>
-              <dl className="space-y-4 py-4">
-                {([
-                  ["Loại hàng hoá", selected.item_type ?? "Chưa phân loại"],
-                  ["Mã hàng hóa", selected.item_code],
-                  ["Tên hàng hóa", selected.item_name],
-                  ["Đơn vị tính", selected.unit ?? "—"],
-                  ["Quy cách đóng gói", selected.packaging_spec ?? "—"],
-                  ["Cỡ thùng carton", selected.carton_size ?? "—"],
-                  ["Hạn dùng", selected.shelf_life_months === null ? "—" : `${selected.shelf_life_months} tháng`],
-                ] as const).map(([label, value]) => (
-                  <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
-                    <dt className="font-semibold wrap-anywhere text-gray-600">{label}</dt>
-                    <dd className="whitespace-pre-line wrap-anywhere text-gray-800">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </article>
+        <section aria-label="Chi tiết hàng hoá" className="h-full min-w-0 overflow-auto p-4">
+          {selected && viewingMixingTemplates ? (
+            <MixingActivityTemplatesPanel item={selected} templates={templates} closeHref={href({ id: selected.id })} />
           ) : (
-            <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
-              {itemResponse?.status === 404 ? "Hàng hoá này không còn tồn tại." : "Không thể tải chi tiết hàng hoá."}
-            </p>
+            <>
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2">
+                <nav aria-label="Đường dẫn chi tiết hàng hoá" className="flex min-w-0 items-center gap-2 text-sm">
+                  <Link href={closeHref} className="min-w-0 truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+                    Danh mục hàng hoá
+                  </Link>
+                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-gray-500" />
+                  <span aria-current="page" className="min-w-0 truncate text-gray-600" title={selected?.item_code}>
+                    {selected?.item_code ?? "Chi tiết"}
+                  </span>
+                </nav>
+                <div className="flex shrink-0 items-center gap-2">
+                  {selected && (
+                    <Link href={href({ id: selected.id, view: "mixing-templates" })} aria-label="Biểu mẫu pha chế"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md bg-neutral-900 px-2.5 text-xs font-medium whitespace-nowrap text-white hover:bg-neutral-900/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+                      <FileText aria-hidden="true" size={14} /> BM Pha chế
+                    </Link>
+                  )}
+                  {selected && (
+                    <EditItemDialog
+                      key={selected.id}
+                      item={selected}
+                      open={editing}
+                      editHref={href({ id: selected.id, view: "edit" })}
+                      detailHref={href({ id: selected.id })}
+                      listPage={page}
+                    />
+                  )}
+                  {selected && (
+                    <DeleteItemDialog
+                      key={`delete-${selected.id}`}
+                      id={selected.id}
+                      name={selected.item_name}
+                      listPage={page}
+                    />
+                  )}
+                  <Link
+                    href={closeHref}
+                    aria-label="Đóng chi tiết"
+                    title="Đóng chi tiết"
+                    className="grid size-9 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  >
+                    <X aria-hidden="true" size={20} />
+                  </Link>
+                </div>
+              </header>
+
+              {selected ? (
+                <article className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
+                  <h2 className="border-b border-gray-300 pb-3 text-center text-xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-2xl">
+                    {selected.item_code} - {selected.item_name}
+                  </h2>
+                  <dl className="space-y-4 py-4">
+                    {([
+                      ["Loại hàng hoá", selected.item_type ?? "Chưa phân loại"],
+                      ["Mã hàng hóa", selected.item_code],
+                      ["Tên hàng hóa", selected.item_name],
+                      ["Đơn vị tính", selected.unit ?? "—"],
+                      ["Quy cách đóng gói", selected.packaging_spec ?? "—"],
+                      ["Cỡ thùng carton", selected.carton_size ?? "—"],
+                      ["Hạn dùng", selected.shelf_life_months === null ? "—" : `${selected.shelf_life_months} tháng`],
+                    ] as const).map(([label, value]) => (
+                      <div key={label} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,13.75rem)_minmax(0,1fr)]">
+                        <dt className="font-semibold wrap-anywhere text-gray-600">{label}</dt>
+                        <dd className="whitespace-pre-line wrap-anywhere text-gray-800">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </article>
+              ) : (
+                <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+                  {itemResponse?.status === 404 ? "Hàng hoá này không còn tồn tại." : "Không thể tải chi tiết hàng hoá."}
+                </p>
+              )}
+            </>
           )}
         </section>
       </DetailLayout>

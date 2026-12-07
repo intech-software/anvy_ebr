@@ -8,8 +8,16 @@ import { ItemType, Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type { ItemWorkbookPreviewRow, ItemWorkbookRow } from './items-workbook';
+import type { MixingActivityTemplateInput } from './mixing-activity-template.schema';
 
 export const itemPageSize = 50;
+const mixingActivityTemplateSummary = {
+  id: true,
+  version: true,
+  batch_size: true,
+  unit_of_measure: true,
+  description: true,
+} satisfies Prisma.MixingActivityTemplatesSelect;
 
 function validateItemId(id: number) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
@@ -68,6 +76,61 @@ export class ItemsService {
     const item = await this.prisma.items.findUnique({ where: { id } });
     if (!item) throw new NotFoundException('Item not found');
     return serializeItem(item);
+  }
+
+  async listMixingActivityTemplates(id: number) {
+    validateItemId(id);
+    const item = await this.prisma.items.findUnique({
+      where: { id },
+      select: {
+        mixingActivityTemplates: {
+          orderBy: [{ version: 'desc' }, { id: 'desc' }],
+          select: mixingActivityTemplateSummary,
+        },
+      },
+    });
+    if (!item) throw new NotFoundException('Item not found');
+    return item.mixingActivityTemplates;
+  }
+
+  async createMixingActivityTemplate(
+    id: number,
+    actorId: number,
+    input: MixingActivityTemplateInput,
+  ) {
+    validateItemId(id);
+    return this.prisma.$transaction(async (tx) => {
+      const item = await this.lockItem(tx, id);
+      const previous = await tx.mixingActivityTemplates.findUnique({
+        where: {
+          item_id_submission_id: {
+            item_id: id,
+            submission_id: input.submission_id,
+          },
+        },
+        select: mixingActivityTemplateSummary,
+      });
+      if (previous) return previous;
+      const template = await tx.mixingActivityTemplates.create({
+        data: { ...input, item_id: id },
+        select: mixingActivityTemplateSummary,
+      });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'mixing_activity_templates',
+        entityId: template.id,
+        entityName: item.item_code,
+        action: 'CREATE',
+        newValues: {
+          item_id: id,
+          version: template.version,
+          batch_size: template.batch_size.toString(),
+          unit_of_measure: template.unit_of_measure,
+          description: template.description,
+        },
+      });
+      return template;
+    });
   }
 
   async save(actorId: number, data: Prisma.ItemsCreateInput, id?: number) {

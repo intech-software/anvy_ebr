@@ -56,6 +56,7 @@ import {
   readItemsWorkbook,
 } from './items-workbook';
 import { ItemsService, itemPageSize } from './items.service';
+import { mixingActivityTemplateInput } from './mixing-activity-template.schema';
 
 const filtersSchema = z.object({
   q: z.string().trim().max(191).default(''),
@@ -215,6 +216,31 @@ export class ItemsController {
       actorId,
       this.importToken.verify(actorId, token, importTokenSchema).rows,
     );
+  }
+
+  @Get(':id/mixing-activity-templates')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Lấy danh sách biểu mẫu pha chế của hàng hoá' })
+  listMixingActivityTemplates(@Param('id', ParseIntPipe) id: number) {
+    return this.items.listMixingActivityTemplates(id);
+  }
+
+  @Post(':id/mixing-activity-templates')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Tạo biểu mẫu pha chế cho hàng hoá' })
+  async createMixingActivityTemplate(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const result = mixingActivityTemplateInput.safeParse(body);
+    if (!result.success) {
+      throw new BadRequestException(
+        'Vui lòng kiểm tra thông tin biểu mẫu pha chế.',
+      );
+    }
+    const actorId = await this.auth.getSessionUserId(authorization);
+    return this.items.createMixingActivityTemplate(id, actorId, result.data);
   }
 
   @Get(':id')

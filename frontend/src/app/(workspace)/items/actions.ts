@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
+import { mixingActivityTemplateSchema } from "@/lib/mixing-activity-templates";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
   const rawMonths = formData.get("shelf_life_months");
@@ -51,6 +52,29 @@ export async function deleteItem(id: number, listPage: number) {
     return "Không thể xoá hàng hoá. Vui lòng thử lại.";
   }
   redirect(listPage > 1 ? `/items?page=${listPage}` : "/items");
+}
+
+export async function createMixingActivityTemplate(itemId: number, data: FormData) {
+  if (!z.int32().positive().safeParse(itemId).success) return "Hàng hoá này không còn tồn tại.";
+  const rawVersion = data.get("version");
+  const response = await fetchItems(`/${itemId}/mixing-activity-templates`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      submission_id: data.get("submission_id"),
+      version: typeof rawVersion === "string" ? Number(rawVersion) : undefined,
+      batch_size: data.get("batch_size"),
+      unit_of_measure: data.get("unit_of_measure"),
+      description: data.get("description"),
+    }),
+  });
+  if (response?.status === 400) return "Vui lòng nhập phiên bản nguyên dương, cỡ lô dương (tối đa 3 chữ số thập phân), đơn vị tính và mô tả.";
+  if (response?.status === 404) return "Hàng hoá này không còn tồn tại.";
+  if (!response?.ok || !mixingActivityTemplateSchema.safeParse(await response.json().catch(() => null)).success) {
+    return "Không thể lưu biểu mẫu pha chế. Vui lòng thử lại.";
+  }
+  refresh();
+  return "";
 }
 
 type ImportError = { status: "error"; message: string; errors?: { row: number; message: string }[] };

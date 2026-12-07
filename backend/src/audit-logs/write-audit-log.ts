@@ -7,6 +7,7 @@ export async function writeAuditLog(
     actorId: number;
     entityType:
       | 'items'
+      | 'mixing_activity_templates'
       | 'users'
       | 'departments'
       | 'roles'
