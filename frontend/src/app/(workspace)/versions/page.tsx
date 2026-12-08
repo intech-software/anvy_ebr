@@ -18,7 +18,7 @@ const headings = [
 
 export default function VersionsPage() {
   return (
-    <section className="m-2 space-y-6 rounded-lg bg-white p-4 shadow-sm">
+    <section className="m-2 min-h-[calc(100%_-_1rem)] space-y-6 rounded-lg bg-white p-4 shadow-sm">
       <div>
         <h1 className="text-2xl font-semibold text-gray-900">Quản lý phiên bản</h1>
         <p className="mt-1 text-sm text-gray-600">
@@ -55,7 +55,16 @@ export default function VersionsPage() {
                 ))}
               </tr>
             </thead>
-            <tbody />
+            <tbody>
+              <tr className="border-b border-gray-200 align-top">
+                <th scope="row" className="px-3 py-2 font-medium">0.1.0</th>
+                <td className="px-3 py-2">—</td>
+                <td className="min-w-56 px-3 py-2">Bản thử nghiệm (prototype), chưa phát hành chính thức.</td>
+                <td className="px-3 py-2">—</td>
+                <td className="px-3 py-2">—</td>
+                <td className="px-3 py-2">—</td>
+              </tr>
+            </tbody>
           </table>
         </div>
       </section>

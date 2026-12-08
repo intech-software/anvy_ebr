@@ -2,6 +2,7 @@ import { ChevronRight, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { fetchItems, itemListSchema, itemSchema } from "@/lib/items";
+import { menuKeyword } from "@/lib/menu-search";
 import { mixingActivityTemplateDetailSchema, mixingActivityTemplatesSchema } from "@/lib/mixing-activity-templates";
 import { z } from "zod";
 import { AddItemDialog } from "./add-item-dialog";
@@ -20,6 +21,7 @@ export default async function ItemsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const keyword = menuKeyword(params.q);
   const rawPage = typeof params.page === "string" ? Number(params.page) : 1;
   const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 42_949_672 ? rawPage : 1;
   const rawId = typeof params.item === "string" ? Number(params.item) : 0;
@@ -35,6 +37,7 @@ export default async function ItemsPage({
     : undefined;
   function href({ id, view, template, listPage = page }: { id?: number; view?: string; template?: number; listPage?: number } = {}) {
     const query = new URLSearchParams();
+    if (keyword) query.set("q", keyword);
     if (listPage > 1) query.set("page", String(listPage));
     if (id !== undefined) query.set("item", String(id));
     if (view) query.set("view", view);
@@ -42,8 +45,10 @@ export default async function ItemsPage({
     return query.size ? `/items?${query}` : "/items";
   }
 
+  const listQuery = new URLSearchParams({ page: String(page) });
+  if (keyword) listQuery.set("q", keyword);
   const [listResponse, itemResponse, templatesResponse] = await Promise.all([
-    fetchItems(page === 1 ? "" : `?page=${page}`),
+    fetchItems(`?${listQuery}`),
     selectedId === null ? null : fetchItems(`/${selectedId}`),
     selectedId === null ? null : fetchItems(templateId === undefined
       ? `/${selectedId}/mixing-activity-templates`
@@ -106,7 +111,7 @@ export default async function ItemsPage({
               ))}
             </ul>
           ) : (
-            <p className="p-4 text-center text-sm text-gray-600">Chưa có hàng hoá nào.</p>
+            <p className="p-4 text-center text-sm text-gray-600">{keyword ? "Không tìm thấy hàng hoá phù hợp." : "Chưa có hàng hoá nào."}</p>
           )}
           {(page > 1 || list.data.hasMore) && (
             <nav aria-label="Phân trang hàng hoá" className="flex items-center justify-end gap-3 p-2">

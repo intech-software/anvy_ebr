@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, RotateCcw, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchBackend, accessTokenCookie } from "@/lib/auth";
+import { menuKeyword } from "@/lib/menu-search";
 
 const actions = { CREATE: "Tạo", UPDATE: "Cập nhật", DELETE: "Xóa" } as const;
 const resultSchema = z.object({
@@ -21,7 +22,6 @@ const resultSchema = z.object({
     reason: z.string().nullable(),
   })),
   meta: z.object({ page: z.number(), total: z.number(), total_pages: z.number() }),
-  scope: z.enum(["all", "self"]),
 });
 const columns = [
   "Thời gian", "Người thao tác", "Bảng", "Đối tượng", "Thao tác",
@@ -30,7 +30,6 @@ const columns = [
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Ho_Chi_Minh",
 });
-const input = "min-w-0 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const button = "inline-flex items-center justify-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50";
 
 function JsonValue({ value }: { value: Record<string, unknown> | null }) {
@@ -50,15 +49,11 @@ export default async function AuditLogsPage({
   const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
   const params = await searchParams;
-  const keyword = typeof params.keyword === "string" ? params.keyword.trim().slice(0, 191) : "";
-  const entity = typeof params.entity_type === "string" ? params.entity_type.trim().slice(0, 100) : "";
-  const action = typeof params.action === "string" && Object.hasOwn(actions, params.action) ? params.action : "";
+  const keyword = menuKeyword(params.keyword);
   const rawPage = typeof params.page === "string" ? Number(params.page) : 1;
   const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 107_374_182 ? rawPage : 1;
   const query = new URLSearchParams();
   if (keyword) query.set("keyword", keyword);
-  if (entity) query.set("entity_type", entity);
-  if (action) query.set("action", action);
   function url(nextPage: number) {
     const target = new URLSearchParams(query);
     target.set("page", String(nextPage));
@@ -74,30 +69,7 @@ export default async function AuditLogsPage({
 
   return (
     <section className="m-2 flex min-h-[calc(100%_-_1rem)] min-w-0 flex-col rounded-lg bg-white shadow-sm">
-      <header className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
-        <h1 className="text-xl font-semibold">Lịch sử thay đổi</h1>
-        {history && (
-          <p className="text-sm text-gray-600">{history.scope === "all" ? "Toàn bộ thao tác" : "Thao tác của tôi"}</p>
-        )}
-      </header>
-      <form action="/audit-logs" key={JSON.stringify([keyword, entity, action])} className="grid gap-3 border-b border-gray-200 p-4 md:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_200px_180px_auto]">
-        <input type="search" name="keyword" defaultValue={keyword} maxLength={191} className={input}
-          placeholder="Đối tượng, người thao tác hoặc lý do" aria-label="Tìm lịch sử thay đổi" />
-        <input name="entity_type" defaultValue={entity} maxLength={100} className={input}
-          placeholder="Tên bảng, ví dụ items" aria-label="Lọc theo tên bảng" />
-        <select name="action" defaultValue={action} className={input} aria-label="Lọc theo thao tác">
-          <option value="">Tất cả thao tác</option>
-          {Object.entries(actions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-        <div className="flex gap-2">
-          <button type="submit" className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700">
-            <Search size={16} aria-hidden="true" /> Lọc
-          </button>
-          <Link href="/audit-logs" className={button} aria-label="Xóa bộ lọc" title="Xóa bộ lọc">
-            <RotateCcw size={16} aria-hidden="true" />
-          </Link>
-        </div>
-      </form>
+      <h1 className="sr-only">Lịch sử thay đổi</h1>
 
       <div role="region" aria-label="Bảng lịch sử thay đổi" tabIndex={0} className="min-w-0 flex-1 overflow-x-auto">
         <table className="w-full min-w-[1080px] text-left text-sm">

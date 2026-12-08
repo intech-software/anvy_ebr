@@ -1,16 +1,18 @@
 "use client";
 
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Bell, Boxes, ClipboardList, History, Info, LogOut, Search, Settings, Unplug, User } from "lucide-react";
+import { Bell, Boxes, ClipboardList, History, Info, LogOut, Settings, Unplug, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useState, type ReactNode } from "react";
 import { MdDehaze } from "react-icons/md";
 import { UserAvatar } from "@/components/user-avatar";
 import type { SessionUser } from "@/lib/auth";
+import { isSearchableMenu, menuSearch, type SearchableMenu } from "@/lib/menu-search";
 import { version } from "../../package.json";
 import { logout } from "./home-actions";
+import { MenuSearchInput } from "./menu-search-input";
 
 const sections = [
   { name: "Danh sách lô", icon: Boxes, href: "/" },
@@ -29,12 +31,10 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
   const pathname = usePathname();
   const [desktopOpen, setDesktopOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const searchInput = useRef<HTMLInputElement>(null);
-  const filter = query.trim().toLocaleLowerCase("vi");
-  const visibleSections = sections.filter(({ name }) =>
-    name.toLocaleLowerCase("vi").includes(filter),
-  );
+  const [keywords, setKeywords] = useState<Partial<Record<SearchableMenu, string>>>({});
+  const rememberKeyword = useCallback((path: SearchableMenu, keyword: string) => {
+    setKeywords((previous) => previous[path] === keyword ? previous : { ...previous, [path]: keyword });
+  }, []);
   const displayName = user.name ?? user.username;
   const subtitle = [user.position, user.department].filter(Boolean).join(" · ");
 
@@ -73,33 +73,11 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
         </div>
 
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-          <div
-            role="search"
-            aria-label="Tìm trong menu"
-            className="group relative h-9 w-9 min-w-0 rounded-full border border-gray-200 transition-[width] duration-300 ease-in-out focus-within:w-40 focus-within:border-blue-600 motion-reduce:transition-none md:w-40 md:focus-within:w-100"
-          >
-            <input
-              ref={searchInput}
-              type="search"
-              aria-label="Tìm mục trong menu"
-              placeholder="Tìm kiếm"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setMobileOpen(true);
-                setDesktopOpen(true);
-              }}
-              className="size-full min-w-0 rounded-full pl-3 pr-9 text-sm text-transparent outline-none placeholder:text-transparent group-focus-within:text-gray-900 group-focus-within:placeholder:text-gray-500 md:text-gray-900 md:placeholder:text-gray-500"
-            />
-            <button
-              type="button"
-              aria-label="Tìm kiếm"
-              onClick={() => searchInput.current?.focus()}
-              className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-full text-gray-500 hover:text-gray-700 focus-visible:outline-2 focus-visible:outline-blue-600"
-            >
-              <Search aria-hidden="true" className="size-4" />
-            </button>
-          </div>
+          {isSearchableMenu(pathname) && (
+            <Suspense>
+              <MenuSearchInput key={pathname} path={pathname} onKeyword={rememberKeyword} />
+            </Suspense>
+          )}
           <Dropdown.Root>
             <Dropdown.Trigger aria-label="Thông báo" className={iconButton}>
               <Bell size={20} />
@@ -164,48 +142,47 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
       </header>
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {mobileOpen && (
-          <button
-            type="button"
-            aria-label="Đóng menu điều hướng"
-            onClick={() => setMobileOpen(false)}
-            className="absolute inset-0 z-10 bg-slate-900/20 md:hidden"
-          />
-        )}
+        <button
+          type="button"
+          aria-label="Đóng menu điều hướng"
+          onClick={() => setMobileOpen(false)}
+          className={`absolute inset-0 z-10 bg-slate-900/20 transition-[opacity,visibility] duration-300 ease-in-out motion-reduce:transition-none md:hidden ${mobileOpen ? "visible opacity-100" : "pointer-events-none invisible opacity-0"}`}
+        />
         <aside
           id="home-sidebar"
-          className={`absolute inset-y-0 left-0 z-20 w-64 shrink-0 overflow-y-auto border-r border-gray-200 bg-white transition-[width] duration-300 motion-reduce:transition-none md:static md:flex ${mobileOpen ? "flex" : "hidden"} ${desktopOpen ? "md:w-64" : "md:w-20"} flex-col`}
+          className={`absolute inset-y-0 left-0 z-20 flex shrink-0 flex-col overflow-x-hidden overflow-y-auto border-gray-200 bg-white transition-[width,visibility] duration-300 ease-in-out motion-reduce:transition-none md:pointer-events-auto md:visible md:static md:border-r ${mobileOpen ? "visible w-64" : "pointer-events-none invisible w-0"} ${desktopOpen ? "md:w-64" : "md:w-20"}`}
         >
-          <nav aria-label="Nghiệp vụ EBR" className="p-2">
+          <nav aria-label="Nghiệp vụ EBR" className="min-w-64 p-2 md:min-w-0">
             <ul>
-              {visibleSections.map(({ name, icon: Icon, href }) => {
-                const row = `flex min-h-9 w-full items-center gap-2 border-b border-gray-200 px-3 py-2 text-left text-sm ${desktopOpen ? "" : "md:justify-center md:px-0"}`;
+              {sections.map(({ name, icon: Icon, href }) => {
+                const row = `flex min-h-9 w-full items-center gap-2 overflow-hidden border-b border-gray-200 px-3 py-2 text-left text-sm transition-[padding,background-color,color] duration-300 ease-in-out motion-reduce:transition-none ${desktopOpen ? "" : "md:pl-[22px]"}`;
+                const keyword = isSearchableMenu(href) ? keywords[href] : undefined;
+                const target = keyword && isSearchableMenu(href)
+                  ? `${href}?${new URLSearchParams({ [menuSearch[href].parameter]: keyword })}`
+                  : href;
                 return (
                   <li key={name}>
                     <Link
-                      href={href}
+                      href={target}
                       aria-current={pathname === href ? "page" : undefined}
                       title={name}
                       onClick={() => setMobileOpen(false)}
                       className={`${row} text-gray-800 hover:bg-blue-50 ${pathname === href ? "bg-blue-100" : ""}`}
                     >
                       <Icon aria-hidden="true" className="size-5 shrink-0" />
-                      <span className={desktopOpen ? undefined : "md:sr-only"}>{name}</span>
+                      <span className={`shrink-0 whitespace-nowrap transition-opacity duration-300 ease-in-out motion-reduce:transition-none ${desktopOpen ? "" : "md:opacity-0"}`}>{name}</span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
-            {visibleSections.length === 0 && (
-              <p className="px-3 py-2 text-sm text-gray-600">Không tìm thấy mục phù hợp</p>
-            )}
           </nav>
           <Link
             href="/versions"
             aria-current={pathname === "/versions" ? "page" : undefined}
             title="Quản lý phiên bản"
             onClick={() => setMobileOpen(false)}
-            className={`mx-2 mb-2 mt-auto rounded-md p-2 text-center text-xs hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600 ${pathname === "/versions" ? "bg-blue-100 text-blue-700" : "text-gray-500"}`}
+            className={`mx-2 mb-2 mt-auto min-w-60 rounded-md p-2 text-center text-xs hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600 md:min-w-0 ${pathname === "/versions" ? "bg-blue-100 text-blue-700" : "text-gray-500"}`}
           >
             Phiên bản {version}
           </Link>

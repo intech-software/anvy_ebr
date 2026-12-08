@@ -40,11 +40,7 @@ export default async function SettingsPage({
 
   return (
     <section className="m-2 flex min-h-[calc(100%_-_1rem)] flex-col gap-3 rounded-lg bg-white p-3 shadow-sm">
-      <header className="border-b border-gray-200 pb-3">
-        <h1 className="text-xl font-semibold">Cài đặt</h1>
-        <p className="mt-1 text-sm text-gray-600">Quản lý người dùng, phòng ban và vai trò.</p>
-      </header>
-
+      <h1 className="sr-only">Cài đặt</h1>
       <SettingsContent
         departments={settings.data?.departments ?? null}
         userList={userList.data}

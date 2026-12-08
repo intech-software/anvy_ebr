@@ -4,6 +4,7 @@ import {
   Get,
   Header,
   Headers,
+  Param,
   Query,
 } from '@nestjs/common';
 import {
@@ -28,6 +29,10 @@ const filters = z.object({
   entity_type: z.string().trim().max(100).optional(),
   action: z.enum(AuditAction).optional(),
 });
+const orderFilters = filters.pick({ page: true }).extend({
+  scope: z.enum(['order', 'lot']).default('order'),
+});
+const orderIdSchema = z.coerce.number().int().positive().max(2_147_483_647);
 
 @Controller('audit-logs')
 @ApiTags('Lịch sử thay đổi')
@@ -53,5 +58,21 @@ export class AuditLogsController {
     const parsed = filters.safeParse(query);
     if (!parsed.success) throw new BadRequestException('Invalid audit filters');
     return this.auditLogs.list(userId, parsed.data);
+  }
+
+  @Get('production-orders/:orderId')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Xem lịch sử chỉnh sửa của lệnh sản xuất' })
+  async listForOrder(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('orderId') orderId: string,
+    @Query() query: unknown,
+  ) {
+    const userId = await this.auth.getSessionUserId(authorization);
+    const id = orderIdSchema.safeParse(orderId);
+    const parsed = orderFilters.safeParse(query);
+    if (!id.success || !parsed.success)
+      throw new BadRequestException('Thông tin truy vấn lịch sử lô không hợp lệ.');
+    return this.auditLogs.listForOrder(userId, id.data, parsed.data);
   }
 }

@@ -35,11 +35,11 @@ function StepPhotographers({ photos }: { photos: MixingRecordStep["photos"] }) {
   );
 }
 
-export function MixingRecordsPanel({ order, list, page, closeHref }: {
-  order: ProductionOrder; list?: MixingRecordsList; page: number; closeHref?: string;
+export function MixingRecordsPanel({ order, list, page, keyword, closeHref }: {
+  order: ProductionOrder; list?: MixingRecordsList; page: number; keyword?: string; closeHref?: string;
 }) {
   const embedded = closeHref === undefined;
-  const listHref = productionOrdersHref(page, order.id, "mixing");
+  const listHref = productionOrdersHref(page, order.id, "mixing", undefined, keyword);
   return (
     <article aria-labelledby="mixing-records-title" className={`${card}${embedded ? " mt-4" : ""}`}>
       <header className={`flex flex-wrap justify-between gap-3 border-b border-gray-200 ${embedded ? "items-center pb-3" : "items-start pb-4"}`}>
@@ -68,7 +68,7 @@ export function MixingRecordsPanel({ order, list, page, closeHref }: {
         <ul className="mt-2 divide-y divide-gray-200">
           {list.records.map((record) => (
             <li key={record.id} className="flex items-center gap-1 pr-2 hover:bg-gray-50">
-              <Link href={productionOrdersHref(page, order.id, embedded ? undefined : "mixing", record.id)} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600">
+              <Link href={productionOrdersHref(page, order.id, embedded ? undefined : "mixing", record.id, keyword)} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-gray-700" />
                   <div className="min-w-0">

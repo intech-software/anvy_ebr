@@ -16,9 +16,11 @@ import { MaterialDialog } from "./production-orders/material-dialog";
 import { MixingRecordDetail, MixingRecordsPanel } from "./production-orders/mixing-records-panel";
 import { HygieneCheckDetail, HygieneCheckDialog, InlineHygieneChecks } from "./production-orders/hygiene-checks";
 import { formatBatchSize, MaterialsTable, OrderDate } from "./production-orders/materials-table";
+import { menuKeyword } from "@/lib/menu-search";
 import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
 import { OrderImportDialog } from "./production-orders/order-import-dialog";
 import { OrderRowMenu } from "./production-orders/order-row-menu";
+import { OrderHistory } from "./production-orders/order-history";
 
 const groupDateFormatter = new Intl.DateTimeFormat("vi-VN", {
   day: "numeric",
@@ -40,9 +42,10 @@ function ProductLink({ item }: { item: ProductionOrder["item"] }) {
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string | string[]; order?: string | string[]; view?: string | string[]; hygieneCheck?: string | string[]; mixingRecord?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; q?: string | string[]; order?: string | string[]; view?: string | string[]; hygieneCheck?: string | string[]; mixingRecord?: string | string[] }>;
 }) {
-  const { page: requestedPage, order: requestedOrder, view, hygieneCheck: requestedCheck, mixingRecord: requestedRecord } = await searchParams;
+  const { page: requestedPage, q, order: requestedOrder, view, hygieneCheck: requestedCheck, mixingRecord: requestedRecord } = await searchParams;
+  const keyword = menuKeyword(q);
   const rawPage = typeof requestedPage === "string" ? Number(requestedPage) : 1;
   const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 42_949_672 ? rawPage : 1;
   const rawId = typeof requestedOrder === "string" ? Number(requestedOrder) : 0;
@@ -55,8 +58,10 @@ export default async function Home({
   const viewingMixing = selectedId !== undefined && (view === "mixing" || recordId !== undefined);
   const hygieneCheckId = typeof requestedCheck === "string" ? hygieneIdSchema.safeParse(Number(requestedCheck)).data : undefined;
   const viewingHygieneCheck = hygieneCheckId !== undefined && selectedId !== undefined && !view;
+  const listQuery = new URLSearchParams({ page: String(page) });
+  if (keyword) listQuery.set("q", keyword);
   const [response, detailResponse, products, materialsResponse, hygieneResponse, mixingResponse] = await Promise.all([
-    fetchProductionOrders(`?page=${page}`),
+    fetchProductionOrders(`?${listQuery}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating ? searchOrderProducts("", 1) : null,
     selectedId === undefined || viewingHygieneCheck || viewingMixing ? null : fetchProductionOrders(`/${selectedId}/materials`),
@@ -71,8 +76,10 @@ export default async function Home({
   const hygieneChecks = hygieneChecksSchema.safeParse(hygieneResponse?.ok ? await hygieneResponse.json().catch(() => null) : null).data;
   const mixingPayload: unknown = mixingResponse?.ok ? await mixingResponse.json().catch(() => null) : null;
   const mixingList = recordId === undefined ? mixingRecordsListSchema.safeParse(mixingPayload).data : undefined;
-  const listHref = productionOrdersHref(page);
-  const detailHref = productionOrdersHref(page, selectedId);
+  const href = (targetPage: number, id?: number, view?: Parameters<typeof productionOrdersHref>[2]) =>
+    productionOrdersHref(targetPage, id, view, undefined, keyword);
+  const listHref = href(page);
+  const detailHref = href(page, selectedId);
   const selectedCheck = viewingHygieneCheck ? hygieneChecks?.find(({ id }) => id === hygieneCheckId) : undefined;
 
   const listHeader = (
@@ -85,14 +92,14 @@ export default async function Home({
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <OrderImportDialog
             open={view === "import"}
-            openHref={productionOrdersHref(page, selectedId, "import")}
+            openHref={href(page, selectedId, "import")}
             closeHref={detailHref}
           />
           <OrderDialog
             listPage={page}
             initialProducts={products}
             open={creating}
-            openHref={productionOrdersHref(page, selectedId, "new")}
+            openHref={href(page, selectedId, "new")}
             closeHref={detailHref}
           />
         </div>
@@ -101,9 +108,9 @@ export default async function Home({
   );
   const pagination = data && (page > 1 || data.hasMore) && (
     <nav aria-label="Phân trang lệnh sản xuất" className="flex flex-wrap items-center justify-end gap-2 px-3 py-3 text-sm">
-      {page > 1 && <Link aria-label="Trang trước" title="Trang trước" className="grid size-8 place-items-center rounded-md border border-gray-200 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600" href={productionOrdersHref(page - 1, selectedId)}><ChevronLeft aria-hidden="true" size={16} /></Link>}
+      {page > 1 && <Link aria-label="Trang trước" title="Trang trước" className="grid size-8 place-items-center rounded-md border border-gray-200 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600" href={href(page - 1, selectedId)}><ChevronLeft aria-hidden="true" size={16} /></Link>}
       <span className="px-1 text-gray-600">Trang {page}</span>
-      {data.hasMore && <Link aria-label="Trang sau" title="Trang sau" className="grid size-8 place-items-center rounded-md border border-gray-200 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600" href={productionOrdersHref(page + 1, selectedId)}><ChevronRight aria-hidden="true" size={16} /></Link>}
+      {data.hasMore && <Link aria-label="Trang sau" title="Trang sau" className="grid size-8 place-items-center rounded-md border border-gray-200 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600" href={href(page + 1, selectedId)}><ChevronRight aria-hidden="true" size={16} /></Link>}
     </nav>
   );
 
@@ -111,10 +118,10 @@ export default async function Home({
     <>
       {listHeader}
       {data?.orders.length ? (
-        <GroupedOrderList orders={data.orders} page={page} selectedId={selectedId} />
+        <GroupedOrderList orders={data.orders} href={href} page={page} selectedId={selectedId} />
       ) : (
         <p className="p-4 text-center text-sm text-gray-600">
-          {data ? "Chưa có lệnh sản xuất trên trang này." : <span role="alert">Không thể tải danh sách lệnh sản xuất.</span>}
+          {data ? (keyword ? "Không tìm thấy lệnh sản xuất phù hợp." : "Chưa có lệnh sản xuất trên trang này.") : <span role="alert">Không thể tải danh sách lệnh sản xuất.</span>}
         </p>
       )}
       {pagination}
@@ -137,9 +144,9 @@ export default async function Home({
           ) : selected && viewingHygieneCheck ? (
             <HygieneCheckDetail key={hygieneCheckId} orderId={selected.id} check={selectedCheck} closeHref={detailHref} />
           ) : selected && viewingMixing ? (
-            recordId === undefined ? <MixingRecordsPanel order={selected} list={mixingList} page={page} closeHref={detailHref} />
+            recordId === undefined ? <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} closeHref={detailHref} />
               : <MixingRecordDetail order={selected} record={mixingRecordSchema.safeParse(mixingPayload).data}
-                  backHref={view === "mixing" ? productionOrdersHref(page, selected.id, "mixing") : detailHref} fromOrder={!view} />
+                  backHref={view === "mixing" ? href(page, selected.id, "mixing") : detailHref} fromOrder={!view} />
           ) : (
             <>
               <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
@@ -155,18 +162,19 @@ export default async function Home({
                 <div className="flex shrink-0 items-center gap-2">
                   {selected && (
                     <>
-                      <a href={`/api/production-orders/${selected.id}/weighing-report`} download aria-label="Xuất PDF ảnh cân" title="Xuất PDF ảnh cân" className="grid size-8 shrink-0 place-items-center rounded-md border border-gray-200 bg-white text-slate-900 shadow-xs hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600">
-                        <Download aria-hidden="true" className="size-3.5" />
-                      </a>
+                      <OrderHistory key={`history-${selected.id}`} order={selected} />
                       <OrderDialog
                         key={selected.id}
                         order={selected}
                         listPage={page}
                         initialProducts={products}
                         open={editing}
-                        openHref={productionOrdersHref(page, selected.id, "edit")}
+                        openHref={href(page, selected.id, "edit")}
                         closeHref={detailHref}
                       />
+                      <a href={`/api/production-orders/${selected.id}/weighing-report`} download aria-label="Xuất PDF ảnh cân" title="Xuất PDF ảnh cân" className="grid size-8 shrink-0 place-items-center rounded-md border border-gray-200 bg-white text-slate-900 shadow-xs hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+                        <Download aria-hidden="true" className="size-3.5" />
+                      </a>
                       <DeleteOrderDialog key={`delete-${selected.id}`} order={selected} listPage={page} />
                     </>
                   )}
@@ -177,10 +185,10 @@ export default async function Home({
               </header>
               {selected ? (
                 <>
-                  <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} mixingHref={productionOrdersHref(page, selected.id, "mixing")} />
-                  <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
+                  <OrderDetail order={selected} materialsHref={href(page, selected.id, "materials")} mixingHref={href(page, selected.id, "mixing")} />
                   <OrderMaterials key={selected.id} order={selected} materials={materials} />
-                  <MixingRecordsPanel order={selected} list={mixingList} page={page} />
+                  <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} />
+                  <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
                 </>
               ) : (
                 <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
@@ -196,9 +204,10 @@ export default async function Home({
 }
 
 function GroupedOrderList({
-  orders, page, selectedId,
+  orders, href, page, selectedId,
 }: {
   orders: ProductionOrder[];
+  href: (page: number, id?: number, view?: Parameters<typeof productionOrdersHref>[2]) => string;
   page: number;
   selectedId?: number;
 }) {
@@ -221,7 +230,7 @@ function GroupedOrderList({
             {group.map((order) => (
               <li key={order.id} className={`flex items-center pr-2 transition-colors ${order.id === selectedId ? "bg-blue-50 focus-within:bg-blue-100/60 hover:bg-blue-100/60" : "focus-within:bg-gray-50 hover:bg-gray-50"}`}>
                 <Link
-                  href={productionOrdersHref(page, order.id)}
+                  href={href(page, order.id)}
                   scroll={false}
                   aria-current={order.id === selectedId ? "true" : undefined}
                   className="flex min-h-[100px] min-w-0 flex-1 items-center gap-3 px-3 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 sm:gap-4"
@@ -243,8 +252,8 @@ function GroupedOrderList({
                   </div>
                 </Link>
                 <OrderRowMenu batchNumber={order.batch_number}
-                  editHref={productionOrdersHref(page, order.id, "edit")}
-                  materialsHref={productionOrdersHref(page, order.id, "materials")}
+                  editHref={href(page, order.id, "edit")}
+                  materialsHref={href(page, order.id, "materials")}
                   reportHref={`/api/production-orders/${order.id}/weighing-report`} />
               </li>
             ))}
@@ -302,14 +311,9 @@ function OrderMaterials({ order, materials, closeHref }: {
   closeHref?: string;
 }) {
   return (
-    <article aria-labelledby="weighing-sheet-title" className={`mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md ${closeHref ? "" : "mt-4"}`}>
-      <header className={`flex flex-wrap justify-between gap-2 ${closeHref ? "items-start border-b border-gray-200 pb-4" : "items-center"}`}>
-        {closeHref ? (
-          <div className="min-w-0">
-            <h2 id="weighing-sheet-title" className="text-2xl font-bold text-blue-600 sm:text-3xl">Phiếu cân</h2>
-            <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>
-          </div>
-        ) : (
+    <article aria-labelledby="weighing-sheet-title" className={`mx-auto w-full min-w-0 max-w-4xl rounded-md border border-gray-200 bg-white p-3 shadow-md sm:p-4 ${closeHref ? "" : "mt-4"}`}>
+      <header className={`flex flex-wrap items-center justify-between gap-2 ${closeHref ? "border-b border-gray-200 pb-3" : ""}`}>
+        <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h2 id="weighing-sheet-title" className="text-sm font-semibold">Phiếu cân</h2>
             {materials && (
@@ -318,7 +322,8 @@ function OrderMaterials({ order, materials, closeHref }: {
               </span>
             )}
           </div>
-        )}
+          {closeHref && <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>}
+        </div>
         {closeHref && (
           <div className="flex items-center gap-2">
             <MaterialDialog orderId={order.id} />
@@ -333,7 +338,7 @@ function OrderMaterials({ order, materials, closeHref }: {
           {materials ? "Chưa có nguyên liệu trong phiếu cân." : "Không thể tải nguyên liệu trong phiếu cân."}
         </p>
       ) : (
-        <MaterialsTable materials={materials} orderId={order.id} inline={!closeHref} />
+        <MaterialsTable materials={materials} orderId={order.id} />
       )}
     </article>
   );

@@ -158,6 +158,7 @@ export class HygieneChecksService {
               : undefined,
             newValues: {
               ...input,
+              production_order_id: orderId,
               photo_count: (previous?.photos.length ?? 0) + newPhotos.length,
             },
           });

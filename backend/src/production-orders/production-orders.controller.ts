@@ -79,15 +79,19 @@ export class ProductionOrdersController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Lấy danh sách lệnh sản xuất' })
   @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'q', required: false, type: String })
   async list(
     @Query('page') query: unknown,
+    @Query('q') keyword: unknown,
     @Headers('authorization') authorization?: string,
   ) {
     await this.auth.getSessionUser(authorization);
     const page = pageSchema.safeParse(query);
     if (!page.success) throw new BadRequestException('Invalid page');
+    const q = z.string().trim().max(191).default('').safeParse(keyword);
+    if (!q.success) throw new BadRequestException('Từ khóa tìm kiếm không hợp lệ.');
 
-    return this.orders.list(page.data);
+    return this.orders.list(page.data, q.data);
   }
 
   @Get(':id')

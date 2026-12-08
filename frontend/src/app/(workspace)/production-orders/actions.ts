@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemListSchema } from "@/lib/items";
+import { menuKeyword } from "@/lib/menu-search";
 import { fetchProductionOrders, productionOrdersHref, productionOrderSchema, productionOrderImportPreviewSchema, type ProductionOrderImportPreview, type OrderProductPage } from "@/lib/production-orders";
 import { weighingPhotosPath, weighingPhotosSchema } from "@/lib/weighing-photos";
 
@@ -34,7 +35,7 @@ export async function previewProductionOrder(data: FormData): Promise<{ preview:
   return { preview: null, error: readImportError(response, body, "Không thể tạo bản xem trước. Vui lòng thử lại.") };
 }
 
-export async function confirmProductionOrderImport(token: string) {
+export async function confirmProductionOrderImport(token: string, keyword?: string | null) {
   if (typeof token !== "string" || !token || token.length > 16 * 1024 * 1024) {
     return "Bản xem trước không hợp lệ. Hãy tải lại tệp.";
   }
@@ -44,7 +45,7 @@ export async function confirmProductionOrderImport(token: string) {
   const body: unknown = await response?.json().catch(() => null);
   if (response?.ok) {
     const result = importResultSchema.safeParse(body);
-    if (result.success) redirect(productionOrdersHref(1, result.data.id));
+    if (result.success) redirect(productionOrdersHref(1, result.data.id, undefined, undefined, menuKeyword(keyword)));
     return "Không thể xác nhận kết quả nhập lệnh sản xuất.";
   }
   return readImportError(response, body, "Không thể nhập lệnh sản xuất. Vui lòng thử lại.");
@@ -58,7 +59,7 @@ export async function searchOrderProducts(query: string, page: number): Promise<
   return result.data ?? null;
 }
 
-export async function saveProductionOrder(id: number | null, listPage: number, data: FormData) {
+export async function saveProductionOrder(id: number | null, listPage: number, data: FormData, keyword?: string | null) {
   const response = await fetchProductionOrders(id === null ? "" : `/${id}`, {
     method: id === null ? "POST" : "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -79,15 +80,15 @@ export async function saveProductionOrder(id: number | null, listPage: number, d
   if (!response?.ok) return "Không thể lưu lệnh sản xuất. Vui lòng thử lại.";
   const result = productionOrderSchema.safeParse(await response.json().catch(() => null));
   if (!result.success) return "Không thể xác nhận lệnh sản xuất đã lưu.";
-  redirect(productionOrdersHref(id === null ? 1 : listPage, result.data.id));
+  redirect(productionOrdersHref(id === null ? 1 : listPage, result.data.id, undefined, undefined, menuKeyword(keyword)));
 }
 
-export async function deleteProductionOrder(id: number, listPage: number) {
+export async function deleteProductionOrder(id: number, listPage: number, keyword?: string | null) {
   const response = await fetchProductionOrders(`/${id}`, { method: "DELETE" });
   if (response?.status !== 204 && response?.status !== 404) {
     return "Không thể xoá lệnh sản xuất. Vui lòng thử lại.";
   }
-  redirect(productionOrdersHref(listPage));
+  redirect(productionOrdersHref(listPage, undefined, undefined, undefined, menuKeyword(keyword)));
 }
 
 export async function addProductionOrderMaterial(id: number, data: FormData) {

@@ -68,8 +68,9 @@ export type ProductionOrder = z.infer<typeof productionOrderSchema>;
 export type OrderProduct = z.infer<typeof productSchema>;
 export type OrderProductPage = { items: OrderProduct[]; hasMore: boolean };
 
-export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit" | "materials" | "import" | "mixing", mixingRecord?: number) {
+export function productionOrdersHref(page: number, id?: number, view?: "new" | "edit" | "materials" | "import" | "mixing", mixingRecord?: number, keyword?: string) {
   const query = new URLSearchParams();
+  if (keyword) query.set("q", keyword);
   if (page > 1) query.set("page", String(page));
   if (id !== undefined) query.set("order", String(id));
   if (view) query.set("view", view);

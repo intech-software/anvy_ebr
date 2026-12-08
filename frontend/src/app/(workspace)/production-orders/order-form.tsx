@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useActionState, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,8 +33,9 @@ export function OrderForm({
 }) {
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const keyword = useSearchParams().get("q");
   const [error, submit, pending] = useActionState(
-    (_previous: string, data: FormData) => saveProductionOrder(order?.id ?? null, listPage, data),
+    (_previous: string, data: FormData) => saveProductionOrder(order?.id ?? null, listPage, data, keyword),
     "",
   );
   const [selected, setSelected] = useState<OrderProduct | undefined>(order?.item);

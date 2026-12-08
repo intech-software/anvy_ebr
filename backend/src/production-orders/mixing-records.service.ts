@@ -230,6 +230,7 @@ export class MixingRecordsService {
         action: 'UPDATE',
         reason: 'Hoàn thành giai đoạn pha chế',
         newValues: {
+          production_order_id: orderId,
           completed_at: completed_at.toISOString(),
           completed_by_id: actorId,
           completed_by_name,
@@ -271,7 +272,7 @@ export class MixingRecordsService {
           orderBy: { id: 'asc' },
         });
         if (previous.length) return { result: previous, usedUploads: false };
-        await this.requireOpenStep(tx, scope);
+        const step = await this.requireOpenStep(tx, scope);
         const photographer_name = await this.userName(tx, actorId);
         await tx.productionOrderMixingStepPhotos.createMany({
           data: keys.map((storage_key) => ({
@@ -285,6 +286,19 @@ export class MixingRecordsService {
           select: photoSummary,
           orderBy: { id: 'asc' },
         });
+        const photoCount = await tx.productionOrderMixingStepPhotos.count({
+          where: { step_id: stepId },
+        });
+        await writeAuditLog(tx, {
+          actorId,
+          entityType: 'production_order_mixing_records',
+          entityId: recordId,
+          entityName: step.step_name,
+          action: 'UPDATE',
+          reason: 'Thêm ảnh bước pha chế',
+          oldValues: { photo_count: photoCount - result.length },
+          newValues: { production_order_id: orderId, photo_count: photoCount },
+        });
         return { result, usedUploads: true };
       });
     return this.storage.save(orderId, 'mixing', files, persist);
@@ -297,6 +311,7 @@ export class MixingRecordsService {
     const step = await tx.productionOrderMixingSteps.findUnique({
       where: scope,
       select: {
+        step_name: true,
         stage: { select: { record: { select: { completed_at: true } } } },
       },
     });
@@ -306,6 +321,7 @@ export class MixingRecordsService {
       );
     if (step.stage.record.completed_at)
       throw new ConflictException('Phiếu pha chế đã hoàn thành.');
+    return step;
   }
 
   async getPhoto(

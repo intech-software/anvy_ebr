@@ -105,8 +105,24 @@ export class ProductionOrdersService {
     private readonly photoStorage: ProductionPhotoStorageService,
   ) {}
 
-  async list(page: number) {
+  async list(page: number, q: string) {
+    const terms = [...new Set(q.normalize('NFC').split(/\s+/u).filter(Boolean))];
     const orders = await this.prisma.productionOrders.findMany({
+      where: {
+        AND: terms.map((term) => {
+          const contains = term.replace(/[\\%_]/g, '\\$&');
+          const matches: Prisma.ProductionOrdersWhereInput[] = [
+            { batch_number: { contains } },
+            { order_code: { contains } },
+            { item: { item_code: { contains } } },
+            { item: { item_name: { contains } } },
+          ];
+          if (/^\d+$/.test(term) && Number(term) <= 2_147_483_647) {
+            matches.push({ id: Number(term) });
+          }
+          return { OR: matches };
+        }),
+      },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * productionOrderPageSize,
       take: productionOrderPageSize + 1,

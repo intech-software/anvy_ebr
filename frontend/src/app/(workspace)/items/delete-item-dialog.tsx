@@ -2,6 +2,7 @@
 
 import { AlertDialog as Dialog } from "radix-ui";
 import { Trash2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useActionState, useState } from "react";
 import { deleteItem } from "./actions";
 
@@ -41,7 +42,8 @@ export function DeleteItemDialog({
 }
 
 function DeleteForm({ id, listPage }: { id: number; listPage: number }) {
-  const [error, submit, pending] = useActionState(() => deleteItem(id, listPage), "");
+  const keyword = useSearchParams().get("q");
+  const [error, submit, pending] = useActionState(() => deleteItem(id, listPage, keyword), "");
   return (
     <form action={submit} className="mt-4 space-y-3">
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

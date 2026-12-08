@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Clock3, RefreshCw, Search, Unplug } from "lucide-react";
+import { Activity, Clock3, RefreshCw, Unplug } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 
@@ -56,13 +56,15 @@ async function readHistory(url: string): Promise<History> {
   return response.json();
 }
 
-export function ConnectionHistory() {
-  const [filter, setFilter] = useState<{ page: number; from: string; to: string; q: string; status?: Status }>({
-    page: 1, from: "", to: "", q: "",
+export function ConnectionHistory({ keyword }: { keyword: string }) {
+  const [filter, setFilter] = useState<{ page: number; from: string; to: string; keyword: string; status?: Status }>({
+    page: 1, from: "", to: "", keyword,
   });
+  if (filter.keyword !== keyword) setFilter({ ...filter, page: 1, keyword });
   const invalidRange = Boolean(filter.from && filter.to && filter.from > filter.to);
   const query = new URLSearchParams({ page: String(filter.page) });
-  for (const key of ["q", "from", "to", "status"] as const) {
+  if (keyword) query.set("q", keyword);
+  for (const key of ["from", "to", "status"] as const) {
     const value = filter[key];
     if (value) query.set(key, value);
   }
@@ -75,10 +77,7 @@ export function ConnectionHistory() {
 
   return (
     <section className="m-2 flex min-h-[calc(100%_-_1rem)] flex-col gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-semibold">Lịch sử kết nối</h1>
-        {data && <p className="text-sm text-gray-600">{data.scope === "all" ? "Toàn bộ người dùng" : "Phiên của tôi"}</p>}
-      </div>
+      <h1 className="sr-only">Lịch sử kết nối</h1>
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {(Object.keys(statuses) as Status[]).map((status) => {
           const { label, badge, icon: Icon } = statuses[status];
@@ -104,18 +103,7 @@ export function ConnectionHistory() {
       </div>
 
       <div className="flex flex-1 flex-col rounded-lg border border-gray-200 bg-white shadow-sm" aria-busy={isLoading}>
-        <form
-          className="flex flex-wrap items-end justify-end gap-2 border-b border-gray-200 p-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            update({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim() });
-          }}
-        >
-          <label className="flex flex-1 flex-col gap-1 text-xs text-gray-600">
-            Tìm theo tài khoản, tên hoặc IP
-            <input name="q" type="search" maxLength={100} className={input} />
-          </label>
-          <button type="submit" className={button}><Search size={16} aria-hidden="true" /> Tìm</button>
+        <div className="flex flex-wrap items-end justify-end gap-2 border-b border-gray-200 p-2">
           <label className="flex flex-col gap-1 text-xs text-gray-600">
             Từ ngày
             <input type="date" value={filter.from} onChange={(event) => update({ from: event.target.value })} className={input} />
@@ -127,7 +115,7 @@ export function ConnectionHistory() {
           <button type="button" className={button} disabled={isValidating || invalidRange} onClick={() => void mutate().catch(() => null)}>
             <RefreshCw size={16} aria-hidden="true" /> Làm mới
           </button>
-        </form>
+        </div>
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Bảng lịch sử kết nối">
           <table className="w-full min-w-[950px] text-left text-sm">
             <thead className="bg-gray-50">

@@ -4,9 +4,10 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
+import { menuKeyword } from "@/lib/menu-search";
 import { mixingActivityTemplateSchema, mixingTemplateSourcesSchema, type MixingStageOperation } from "@/lib/mixing-activity-templates";
 
-export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
+export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string, keyword?: string | null) {
   const rawMonths = formData.get("shelf_life_months");
   if (rawMonths !== null && typeof rawMonths !== "string") return "Hạn dùng phải là số tháng nguyên dương.";
   const months = rawMonths?.trim() ? Number(rawMonths) : rawMonths === null ? undefined : null;
@@ -39,19 +40,25 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
     return "";
   }
   const query = new URLSearchParams({ item: String(result.data.id) });
+  const q = menuKeyword(keyword);
+  if (q) query.set("q", q);
   if (Number.isInteger(listPage) && listPage > 1 && listPage <= 42_949_672) {
     query.set("page", String(listPage));
   }
   redirect(`/items?${query}`);
 }
 
-export async function deleteItem(id: number, listPage: number) {
+export async function deleteItem(id: number, listPage: number, keyword?: string | null) {
   const response = await fetchItems(`/${id}`, { method: "DELETE" });
   if (response?.status === 409) return "Hàng hoá đang được sử dụng.";
   if (response?.status !== 204 && response?.status !== 404) {
     return "Không thể xoá hàng hoá. Vui lòng thử lại.";
   }
-  redirect(listPage > 1 ? `/items?page=${listPage}` : "/items");
+  const query = new URLSearchParams();
+  const q = menuKeyword(keyword);
+  if (q) query.set("q", q);
+  if (listPage > 1) query.set("page", String(listPage));
+  redirect(query.size ? `/items?${query}` : "/items");
 }
 
 export async function createMixingActivityTemplate(itemId: number, data: FormData) {
@@ -106,12 +113,14 @@ export async function copyMixingActivityTemplate(itemId: number, sourceId: numbe
   return readMixingMutation(response, "Không thể sao chép biểu mẫu pha chế. Vui lòng thử lại.");
 }
 
-export async function deleteMixingActivityTemplate(itemId: number, templateId: number, listPage?: number) {
+export async function deleteMixingActivityTemplate(itemId: number, templateId: number, listPage?: number, keyword?: string | null) {
   const id = z.int32().positive();
   if (!id.safeParse(itemId).success || !id.safeParse(templateId).success) return "Không tìm thấy biểu mẫu pha chế.";
   const response = await fetchItems(`/${itemId}/mixing-activity-templates/${templateId}`, { method: "DELETE" });
   if (response?.status === 204 && listPage !== undefined) {
     const query = new URLSearchParams({ item: String(itemId), view: "mixing-templates" });
+    const q = menuKeyword(keyword);
+    if (q) query.set("q", q);
     if (Number.isInteger(listPage) && listPage > 1 && listPage <= 42_949_672) query.set("page", String(listPage));
     redirect(`/items?${query}`);
   }

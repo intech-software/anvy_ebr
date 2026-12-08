@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { AlertDialog } from "radix-ui";
 import { Plus, SquarePen, Trash2, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import type { OrderProductPage, ProductionOrder } from "@/lib/production-orders";
@@ -86,7 +86,8 @@ export function DeleteOrderDialog({ order, listPage }: { order: ProductionOrder;
 }
 
 function DeleteOrderForm({ id, listPage }: { id: number; listPage: number }) {
-  const [error, submit, pending] = useActionState(() => deleteProductionOrder(id, listPage), "");
+  const keyword = useSearchParams().get("q");
+  const [error, submit, pending] = useActionState(() => deleteProductionOrder(id, listPage, keyword), "");
   return (
     <form action={submit} className="mt-4 space-y-3">
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

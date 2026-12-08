@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useActionState, useId, useState } from "react";
 import type { Item } from "@/lib/items";
 import { saveItem } from "./actions";
@@ -24,10 +25,11 @@ type ItemFormProps =
 
 export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps) {
   const formId = useId();
+  const keyword = useSearchParams().get("q");
   const initialName = item?.item_name.replace(/\r\n?|\n/g, " ") ?? "";
   const [error, submit, pending] = useActionState(async (_previous: string, data: FormData) => {
     const originalName = data.get("item_name") === initialName ? item?.item_name : undefined;
-    const error = await saveItem(item?.id ?? null, data, listPage, originalName);
+    const error = await saveItem(item?.id ?? null, data, listPage, originalName, keyword);
     if (!error) onCreated?.();
     return error;
   }, "");

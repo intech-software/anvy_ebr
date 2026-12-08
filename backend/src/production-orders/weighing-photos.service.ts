@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 
 import { ProductionPhotoStorageService } from './production-photo-storage.service';
@@ -51,7 +52,7 @@ export class WeighingPhotosService {
       throw new BadRequestException('Hãy chọn ít nhất một ảnh cân.');
     const material = await this.prisma.productionOrderMaterials.findUnique({
       where: { id: materialId, production_order_id: orderId },
-      select: { id: true },
+      select: { material_name: true },
     });
     if (!material)
       throw new NotFoundException(
@@ -100,6 +101,19 @@ export class WeighingPhotosService {
               }),
             ),
           );
+          const photoCount = await tx.productionOrderWeighingPhotos.count({
+            where: { material_id: materialId },
+          });
+          await writeAuditLog(tx, {
+            actorId: photographerId,
+            entityType: 'production_order_materials',
+            entityId: materialId,
+            entityName: material.material_name,
+            action: 'UPDATE',
+            reason: 'Thêm ảnh cân',
+            oldValues: { photo_count: photoCount - result.length },
+            newValues: { production_order_id: orderId, photo_count: photoCount },
+          });
           return { result, usedUploads: true };
         },
         { timeout: 15_000 },

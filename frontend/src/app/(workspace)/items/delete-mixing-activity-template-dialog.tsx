@@ -1,6 +1,7 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { AlertDialog } from "radix-ui";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,12 +17,13 @@ export function DeleteMixingActivityTemplateDialog({ itemId, itemCode, template,
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
+  const keyword = useSearchParams().get("q");
 
   function confirmDelete() {
     setError("");
     startTransition(async () => {
       try {
-        const message = await deleteMixingActivityTemplate(itemId, template.id, listPage);
+        const message = await deleteMixingActivityTemplate(itemId, template.id, listPage, keyword);
         if (message) setError(message);
         else setOpen(false);
       } catch {
