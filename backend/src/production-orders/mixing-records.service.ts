@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -21,6 +22,10 @@ const photoSummary = {
   photographer_name: true,
   created_at: true,
 } satisfies Prisma.ProductionOrderMixingStepPhotosSelect;
+const completion = {
+  completed_by_name: true,
+  completed_at: true,
+} satisfies Prisma.ProductionOrderMixingRecordsSelect;
 
 @Injectable()
 export class MixingRecordsService {
@@ -62,6 +67,7 @@ export class MixingRecordsService {
       where: { id: recordId, production_order_id: orderId },
       select: {
         ...summary,
+        ...completion,
         stages: {
           orderBy: { stage_order: 'asc' },
           select: {
@@ -162,6 +168,40 @@ export class MixingRecordsService {
     );
   }
 
+  async complete(orderId: number, recordId: number, actorId: number) {
+    await this.prisma.$transaction(async (tx) => {
+      const order = await this.lockOrder(tx, orderId);
+      const record = await tx.productionOrderMixingRecords.findUnique({
+        where: { id: recordId, production_order_id: orderId },
+        select: completion,
+      });
+      if (!record)
+        throw new NotFoundException(
+          'Không tìm thấy phiếu pha chế trong lô này.',
+        );
+      if (record.completed_at) return;
+      const completed_at = new Date();
+      const completed_by_name = await this.userName(tx, actorId);
+      await tx.productionOrderMixingRecords.update({
+        where: { id: recordId },
+        data: { completed_at, completed_by_id: actorId, completed_by_name },
+      });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'production_order_mixing_records',
+        entityId: recordId,
+        entityName: order.batch_number,
+        action: 'UPDATE',
+        reason: 'Hoàn thành giai đoạn pha chế',
+        newValues: {
+          completed_at: completed_at.toISOString(),
+          completed_by_id: actorId,
+          completed_by_name,
+        },
+      });
+    });
+  }
+
   async addPhotos(
     orderId: number,
     recordId: number,
@@ -176,34 +216,26 @@ export class MixingRecordsService {
       id: stepId,
       stage: { record_id: recordId, record: { production_order_id: orderId } },
     };
-    if (
-      !(await this.prisma.productionOrderMixingSteps.findUnique({
-        where: scope,
-        select: { id: true },
-      }))
-    )
-      throw new NotFoundException(
-        'Không tìm thấy bước pha chế trong phiếu này.',
-      );
+    const where = { step_id: stepId, upload_id: uploadId };
+    const previous = await this.prisma.productionOrderMixingStepPhotos.findMany(
+      {
+        where: { ...where, step: scope },
+        select: photoSummary,
+        orderBy: { id: 'asc' },
+      },
+    );
+    if (previous.length) return previous;
+    await this.requireOpenStep(this.prisma, scope);
     const persist = (keys: string[]) =>
       this.prisma.$transaction(async (tx) => {
         await this.lockOrder(tx, orderId);
-        if (
-          !(await tx.productionOrderMixingSteps.findUnique({
-            where: scope,
-            select: { id: true },
-          }))
-        )
-          throw new NotFoundException(
-            'Không tìm thấy bước pha chế trong phiếu này.',
-          );
-        const where = { step_id: stepId, upload_id: uploadId };
         const previous = await tx.productionOrderMixingStepPhotos.findMany({
           where,
           select: photoSummary,
           orderBy: { id: 'asc' },
         });
         if (previous.length) return { result: previous, usedUploads: false };
+        await this.requireOpenStep(tx, scope);
         const photographer_name = await this.userName(tx, actorId);
         await tx.productionOrderMixingStepPhotos.createMany({
           data: keys.map((storage_key) => ({
@@ -220,6 +252,24 @@ export class MixingRecordsService {
         return { result, usedUploads: true };
       });
     return this.storage.save(orderId, 'mixing', files, persist);
+  }
+
+  private async requireOpenStep(
+    tx: Prisma.TransactionClient,
+    scope: Prisma.ProductionOrderMixingStepsWhereUniqueInput,
+  ) {
+    const step = await tx.productionOrderMixingSteps.findUnique({
+      where: scope,
+      select: {
+        stage: { select: { record: { select: { completed_at: true } } } },
+      },
+    });
+    if (!step)
+      throw new NotFoundException(
+        'Không tìm thấy bước pha chế trong phiếu này.',
+      );
+    if (step.stage.record.completed_at)
+      throw new ConflictException('Phiếu pha chế đã hoàn thành.');
   }
 
   async getPhoto(

@@ -5,7 +5,9 @@ import {
   Get,
   Header,
   Headers,
+  HttpCode,
   Param,
+  Patch,
   Post,
   Query,
   StreamableFile,
@@ -74,6 +76,21 @@ export class MixingRecordsController {
       parseId(orderId),
       data.data.template_id,
       data.data.submission_id,
+      await this.auth.getSessionUserId(authorization),
+    );
+  }
+
+  @Patch(':recordId/complete')
+  @HttpCode(204)
+  @Header('Cache-Control', 'private, no-store')
+  async complete(
+    @Param('orderId') orderId: string,
+    @Param('recordId') recordId: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.records.complete(
+      parseId(orderId),
+      parseId(recordId),
       await this.auth.getSessionUserId(authorization),
     );
   }

@@ -13,7 +13,11 @@ export const mixingRecordSummary = z.object({
   created_at: z.iso.datetime(),
 });
 export const mixingRecordsListSchema = z.object({ records: z.array(mixingRecordSummary), templates: mixingActivityTemplatesSchema });
-export const mixingRecordSchema = mixingRecordSummary.extend({ stages: z.array(stage) });
+export const mixingRecordSchema = mixingRecordSummary.extend({
+  stages: z.array(stage),
+  completed_by_name: z.string().nullable().default(null),
+  completed_at: z.iso.datetime().nullable().default(null),
+});
 export type MixingRecordsList = z.infer<typeof mixingRecordsListSchema>;
 export type MixingRecord = z.infer<typeof mixingRecordSchema>;
 export type MixingRecordStep = z.infer<typeof step>;

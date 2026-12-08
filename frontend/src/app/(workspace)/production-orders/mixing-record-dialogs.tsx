@@ -84,8 +84,8 @@ export function AddMixingRecordDialog({ orderId, batchNumber, templates, listHre
   );
 }
 
-export function MixingStepPhotoDialog({ orderId, recordId, batchNumber, step, mode }: {
-  orderId: number; recordId: number; batchNumber: string; step: MixingRecordStep; mode: "capture" | "view";
+export function MixingStepPhotoDialog({ orderId, recordId, batchNumber, step, mode, completed = false }: {
+  orderId: number; recordId: number; batchNumber: string; step: MixingRecordStep; mode: "capture" | "view"; completed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const path = mixingStepPhotosPath(orderId, recordId, step.id);
@@ -95,7 +95,7 @@ export function MixingStepPhotoDialog({ orderId, recordId, batchNumber, step, mo
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
         <Button type="button" aria-label={`${action} bước ${step.step_order}: ${step.step_name}`} title={action}
-          disabled={viewing && !step.photos.length}
+          disabled={viewing ? !step.photos.length : completed}
           className={`h-8 gap-1 px-2 text-xs has-[>svg]:px-2 ${outline}`}>
           {viewing ? <Eye aria-hidden="true" className="size-4" /> : <Camera aria-hidden="true" className="size-4" />}
           {viewing && step.photos.length > 0 && step.photos.length}
@@ -104,7 +104,7 @@ export function MixingStepPhotoDialog({ orderId, recordId, batchNumber, step, mo
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
         <ProductionPhotoForm title={viewing ? "Ảnh đã chụp" : "Chụp ảnh pha chế"} description={`Bước ${step.step_order}: ${step.step_name} · Số lô ${batchNumber}`}
-          uploadField="upload_id" filenamePrefix="anh-pha-che" savePhotos={viewing ? undefined : (data) => saveMixingPhotos(path, data)} onSaved={() => setOpen(false)}>
+          uploadField="upload_id" filenamePrefix="anh-pha-che" savePhotos={viewing || completed ? undefined : (data) => saveMixingPhotos(path, data)} onSaved={() => setOpen(false)}>
           {viewing && (
               <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {step.photos.map((photo, index) => {

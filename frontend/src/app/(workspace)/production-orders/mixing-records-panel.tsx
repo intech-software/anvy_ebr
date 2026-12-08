@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { MixingRecord, MixingRecordsList, MixingRecordStep } from "@/lib/mixing-records";
 import { productionOrdersHref, type ProductionOrder } from "@/lib/production-orders";
 import { formatBatchSize } from "./materials-table";
+import { MixingRecordCompletion } from "./mixing-record-completion";
 import { AddMixingRecordDialog, MixingStepPhotoDialog } from "./mixing-record-dialogs";
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
@@ -82,7 +83,7 @@ export function MixingRecordDetail({ order, record, listHref }: {
       <header className="mt-3 border-b border-gray-400 px-2 pb-2 text-center text-neutral-600">
         <h2 id="mixing-record-title" className="text-2xl font-bold leading-tight">HỒ SƠ LÔ</h2>
         <p className="text-sm font-bold wrap-anywhere uppercase">{order.item.item_name} – <span className="normal-case">Cỡ lô: {formatBatchSize(order.batch_size)} {order.unit}</span></p>
-        <p className="text-right font-serif text-sm font-semibold italic">Số lô: {order.batch_number}</p>
+        <p className="text-right font-sans text-sm font-semibold wrap-anywhere">Số lô: {order.batch_number}</p>
       </header>
       {!record ? <p role="alert" className="mt-4 text-sm text-gray-600">Không thể tải chi tiết phiếu pha chế.</p> : (
         <div className="mt-4 overflow-x-auto">
@@ -98,7 +99,7 @@ export function MixingRecordDetail({ order, record, listHref }: {
                   <tr key={step.id}>
                     <td className="border border-black px-2 py-2 whitespace-pre-wrap wrap-anywhere">Bước {step.step_order}: {step.step_name}</td>
                     <td className="border border-black p-2 text-center">
-                      <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="capture" />
+                      <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="capture" completed={record.completed_at !== null} />
                     </td>
                     <td className="border border-black p-2 text-center">
                       <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="view" />
@@ -113,6 +114,8 @@ export function MixingRecordDetail({ order, record, listHref }: {
           </table>
         </div>
       )}
+      {record && <MixingRecordCompletion orderId={order.id} recordId={record.id} signer={record.completed_by_name} signedAt={record.completed_at}
+        signedLabel={record.completed_at ? photoTimeFormatter.format(new Date(record.completed_at)) : null} />}
     </article>
   );
 }

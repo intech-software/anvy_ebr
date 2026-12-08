@@ -48,6 +48,7 @@ model Users {
   userRoles     UserRoles[]
   connectionLogins ConnectionLogins[]
   productionOrders ProductionOrders[]
+  completedMixingRecords ProductionOrderMixingRecords[]
   weighingPhotos ProductionOrderWeighingPhotos[]
   hygieneChecks ProductionOrderHygieneChecks[]
 
@@ -167,11 +168,16 @@ model ProductionOrderMixingRecords {
   template_version    Int
   description         String   @db.Text
   creator_name        String   @db.VarChar(191)
+  completed_by_id     Int?
+  completed_by_name   String?  @db.VarChar(191)
+  completed_at        DateTime?
   created_at          DateTime @default(now())
   order               ProductionOrders @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
+  completedBy         Users? @relation(fields: [completed_by_id], references: [id], onDelete: SetNull)
   stages              ProductionOrderMixingStages[]
 
   @@unique([production_order_id, submission_id], map: "po_mixing_order_submission_key")
+  @@index([completed_by_id], map: "po_mixing_completed_by_idx")
   @@map("production_order_mixing_records")
 }
 
