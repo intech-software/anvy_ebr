@@ -136,7 +136,7 @@ export default async function ItemsPage({
             templateId === undefined ? (
               <MixingActivityTemplatesPanel item={selected} templates={templates} closeHref={href({ id: selected.id })} detailHref={templateHref} />
             ) : (
-              <MixingActivityTemplateDetail item={selected} template={template} closeHref={href({ id: selected.id })} />
+              <MixingActivityTemplateDetail item={selected} template={template} closeHref={href({ id: selected.id, view: "mixing-templates" })} listPage={page} />
             )
           ) : (
             <>

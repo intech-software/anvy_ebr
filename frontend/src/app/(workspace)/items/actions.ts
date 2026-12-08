@@ -106,6 +106,18 @@ export async function copyMixingActivityTemplate(itemId: number, sourceId: numbe
   return readMixingMutation(response, "Không thể sao chép biểu mẫu pha chế. Vui lòng thử lại.");
 }
 
+export async function deleteMixingActivityTemplate(itemId: number, templateId: number, listPage?: number) {
+  const id = z.int32().positive();
+  if (!id.safeParse(itemId).success || !id.safeParse(templateId).success) return "Không tìm thấy biểu mẫu pha chế.";
+  const response = await fetchItems(`/${itemId}/mixing-activity-templates/${templateId}`, { method: "DELETE" });
+  if (response?.status === 204 && listPage !== undefined) {
+    const query = new URLSearchParams({ item: String(itemId), view: "mixing-templates" });
+    if (Number.isInteger(listPage) && listPage > 1 && listPage <= 42_949_672) query.set("page", String(listPage));
+    redirect(`/items?${query}`);
+  }
+  return readMixingMutation(response, "Không thể xóa biểu mẫu pha chế. Vui lòng thử lại.");
+}
+
 export async function changeMixingStage(itemId: number, templateId: number, operation: MixingStageOperation) {
   const id = z.int32().positive();
   if (!id.safeParse(itemId).success || !id.safeParse(templateId).success) return "Không tìm thấy biểu mẫu pha chế.";

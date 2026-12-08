@@ -350,6 +350,37 @@ export class ItemsService {
     return template;
   }
 
+  async deleteMixingActivityTemplate(
+    itemId: number,
+    templateId: number,
+    actorId: number,
+  ) {
+    validateItemId(itemId);
+    validateItemId(templateId);
+    await this.prisma.$transaction(async (tx) => {
+      const item = await this.lockItem(tx, itemId);
+      await this.lockMixingTemplate(tx, itemId, templateId);
+      const template = await tx.mixingActivityTemplates.delete({
+        where: { id: templateId, item_id: itemId },
+        select: mixingActivityTemplateSummary,
+      });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'mixing_activity_templates',
+        entityId: templateId,
+        entityName: item.item_code,
+        action: 'DELETE',
+        oldValues: {
+          item_id: itemId,
+          version: template.version,
+          batch_size: template.batch_size.toString(),
+          unit_of_measure: template.unit_of_measure,
+          description: template.description,
+        },
+      });
+    });
+  }
+
   async changeMixingStage(
     itemId: number,
     templateId: number,

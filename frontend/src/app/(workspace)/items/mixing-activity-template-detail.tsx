@@ -4,18 +4,23 @@ import type { z } from "zod";
 import type { Item } from "@/lib/items";
 import type { mixingActivityTemplateDetailSchema } from "@/lib/mixing-activity-templates";
 import { formatBatchSize } from "../production-orders/materials-table";
+import { DeleteMixingActivityTemplateDialog } from "./delete-mixing-activity-template-dialog";
 import { MixingActivityStageTable } from "./mixing-activity-stage-table";
 
-export function MixingActivityTemplateDetail({ item, template, closeHref }: {
+export function MixingActivityTemplateDetail({ item, template, closeHref, listPage }: {
   item: Item;
   template?: z.infer<typeof mixingActivityTemplateDetailSchema>;
   closeHref: string;
+  listPage: number;
 }) {
   return (
     <article aria-labelledby="mixing-template-detail-title" className="mx-auto w-full max-w-5xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
-      <Link href={closeHref} className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
-        <ArrowLeft aria-hidden="true" size={16} /> Quay lại biểu mẫu pha chế
-      </Link>
+      <div className="flex items-center justify-between gap-2">
+        <Link href={closeHref} className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+          <ArrowLeft aria-hidden="true" size={16} /> Quay lại biểu mẫu pha chế
+        </Link>
+        {template && <DeleteMixingActivityTemplateDialog itemId={item.id} itemCode={item.item_code} template={template} listPage={listPage} />}
+      </div>
       {template ? (
         <div className="mt-3 rounded-sm border border-gray-200 bg-gray-50 p-2 sm:p-4">
           <div className="bg-white p-3 sm:p-4">

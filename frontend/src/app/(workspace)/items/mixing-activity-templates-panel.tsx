@@ -5,6 +5,7 @@ import type { MixingActivityTemplate } from "@/lib/mixing-activity-templates";
 import { formatBatchSize } from "../production-orders/materials-table";
 import { AddMixingActivityTemplateDialog } from "./add-mixing-activity-template-dialog";
 import { CopyMixingActivityTemplateDialog } from "./copy-mixing-activity-template-dialog";
+import { DeleteMixingActivityTemplateDialog } from "./delete-mixing-activity-template-dialog";
 
 export function MixingActivityTemplatesPanel({ item, templates, closeHref, detailHref }: {
   item: Item;
@@ -41,6 +42,7 @@ export function MixingActivityTemplatesPanel({ item, templates, closeHref, detai
                 <p className="max-w-1/3 shrink-0 text-right wrap-anywhere text-gray-700">{formatBatchSize(template.batch_size)} {template.unit_of_measure}</p>
               </Link>
               <AddMixingActivityTemplateDialog itemId={item.id} itemCode={item.item_code} source={template} />
+              <DeleteMixingActivityTemplateDialog itemId={item.id} itemCode={item.item_code} template={template} />
             </li>
           ))}
         </ul>

@@ -293,6 +293,18 @@ export class ItemsController {
     return this.items.getMixingActivityTemplate(id, templateId);
   }
 
+  @Delete(':id/mixing-activity-templates/:templateId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Xóa biểu mẫu pha chế' })
+  async deleteMixingActivityTemplate(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('templateId', ParseIntPipe) templateId: number,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.items.deleteMixingActivityTemplate(id, templateId, actorId);
+  }
+
   @Post(':id/mixing-activity-templates/:templateId/stages')
   @HttpCode(204)
   @Header('Cache-Control', 'no-store')
