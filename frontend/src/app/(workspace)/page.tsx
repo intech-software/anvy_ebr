@@ -50,8 +50,9 @@ export default async function Home({
   const creating = view === "new";
   const editing = view === "edit" && selectedId !== undefined;
   const viewingMaterials = view === "materials" && selectedId !== undefined;
-  const viewingMixing = view === "mixing" && selectedId !== undefined;
-  const recordId = viewingMixing && typeof requestedRecord === "string" ? mixingRecordId.safeParse(Number(requestedRecord)).data : undefined;
+  const recordId = selectedId !== undefined && (!view || view === "mixing") && typeof requestedRecord === "string"
+    ? mixingRecordId.safeParse(Number(requestedRecord)).data : undefined;
+  const viewingMixing = selectedId !== undefined && (view === "mixing" || recordId !== undefined);
   const hygieneCheckId = typeof requestedCheck === "string" ? hygieneIdSchema.safeParse(Number(requestedCheck)).data : undefined;
   const viewingHygieneCheck = hygieneCheckId !== undefined && selectedId !== undefined && !view;
   const [response, detailResponse, products, materialsResponse, hygieneResponse, mixingResponse] = await Promise.all([
@@ -60,7 +61,8 @@ export default async function Home({
     creating || editing ? searchOrderProducts("", 1) : null,
     selectedId === undefined || viewingHygieneCheck || viewingMixing ? null : fetchProductionOrders(`/${selectedId}/materials`),
     selectedId === undefined || viewingMaterials || viewingMixing ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
-    viewingMixing ? fetchProductionOrders(recordId === undefined ? mixingRecordsPath(selectedId) : `${mixingRecordsPath(selectedId)}/${recordId}`) : null,
+    selectedId === undefined || viewingMaterials || viewingHygieneCheck ? null
+      : fetchProductionOrders(recordId === undefined ? mixingRecordsPath(selectedId) : `${mixingRecordsPath(selectedId)}/${recordId}`),
   ]);
   const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
   const data = result.data;
@@ -68,6 +70,7 @@ export default async function Home({
   const materials = productionOrderMaterialsSchema.safeParse(materialsResponse?.ok ? await materialsResponse.json().catch(() => null) : null).data;
   const hygieneChecks = hygieneChecksSchema.safeParse(hygieneResponse?.ok ? await hygieneResponse.json().catch(() => null) : null).data;
   const mixingPayload: unknown = mixingResponse?.ok ? await mixingResponse.json().catch(() => null) : null;
+  const mixingList = recordId === undefined ? mixingRecordsListSchema.safeParse(mixingPayload).data : undefined;
   const listHref = productionOrdersHref(page);
   const detailHref = productionOrdersHref(page, selectedId);
   const selectedCheck = viewingHygieneCheck ? hygieneChecks?.find(({ id }) => id === hygieneCheckId) : undefined;
@@ -134,8 +137,9 @@ export default async function Home({
           ) : selected && viewingHygieneCheck ? (
             <HygieneCheckDetail key={hygieneCheckId} orderId={selected.id} check={selectedCheck} closeHref={detailHref} />
           ) : selected && viewingMixing ? (
-            recordId === undefined ? <MixingRecordsPanel order={selected} list={mixingRecordsListSchema.safeParse(mixingPayload).data} page={page} closeHref={detailHref} />
-              : <MixingRecordDetail order={selected} record={mixingRecordSchema.safeParse(mixingPayload).data} listHref={productionOrdersHref(page, selected.id, "mixing")} />
+            recordId === undefined ? <MixingRecordsPanel order={selected} list={mixingList} page={page} closeHref={detailHref} />
+              : <MixingRecordDetail order={selected} record={mixingRecordSchema.safeParse(mixingPayload).data}
+                  backHref={view === "mixing" ? productionOrdersHref(page, selected.id, "mixing") : detailHref} fromOrder={!view} />
           ) : (
             <>
               <header className="flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
@@ -176,6 +180,7 @@ export default async function Home({
                   <OrderDetail order={selected} materialsHref={productionOrdersHref(page, selected.id, "materials")} mixingHref={productionOrdersHref(page, selected.id, "mixing")} />
                   <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
                   <OrderMaterials key={selected.id} order={selected} materials={materials} />
+                  <MixingRecordsPanel order={selected} list={mixingList} page={page} />
                 </>
               ) : (
                 <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">

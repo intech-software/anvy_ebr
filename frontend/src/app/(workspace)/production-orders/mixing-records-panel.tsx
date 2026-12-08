@@ -1,4 +1,4 @@
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, FileText, X } from "lucide-react";
 import Link from "next/link";
 import type { MixingRecord, MixingRecordsList, MixingRecordStep } from "@/lib/mixing-records";
 import { productionOrdersHref, type ProductionOrder } from "@/lib/production-orders";
@@ -35,32 +35,45 @@ function StepPhotographers({ photos }: { photos: MixingRecordStep["photos"] }) {
 }
 
 export function MixingRecordsPanel({ order, list, page, closeHref }: {
-  order: ProductionOrder; list?: MixingRecordsList; page: number; closeHref: string;
+  order: ProductionOrder; list?: MixingRecordsList; page: number; closeHref?: string;
 }) {
+  const embedded = closeHref === undefined;
   const listHref = productionOrdersHref(page, order.id, "mixing");
   return (
-    <article aria-labelledby="mixing-records-title" className={card}>
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4">
-        <div>
-          <h2 id="mixing-records-title" className="text-2xl font-bold text-blue-600 sm:text-3xl">Phiếu pha chế</h2>
-          <p className="mt-1 text-sm text-gray-600">Số lô: {order.batch_number}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {list && <AddMixingRecordDialog orderId={order.id} batchNumber={order.batch_number} templates={list.templates} listHref={listHref} />}
-          <Link href={closeHref} aria-label="Đóng phiếu pha chế" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600"><X aria-hidden="true" size={16} /></Link>
-        </div>
+    <article aria-labelledby="mixing-records-title" className={`${card}${embedded ? " mt-4" : ""}`}>
+      <header className={`flex flex-wrap justify-between gap-3 border-b border-gray-200 ${embedded ? "items-center pb-3" : "items-start pb-4"}`}>
+        {closeHref ? (
+          <>
+            <div>
+              <h2 id="mixing-records-title" className="text-2xl font-bold text-blue-600 sm:text-3xl">Phiếu pha chế</h2>
+              <p className="mt-1 text-sm text-gray-600">Số lô: {order.batch_number}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              {list && <AddMixingRecordDialog orderId={order.id} batchNumber={order.batch_number} templates={list.templates} listHref={listHref} />}
+              <Link href={closeHref} aria-label="Đóng phiếu pha chế" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600"><X aria-hidden="true" size={16} /></Link>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center gap-3">
+            <h2 id="mixing-records-title" className="text-sm font-semibold">Phiếu pha chế</h2>
+            {list && <span className="rounded-full bg-gray-200 px-3 py-1 text-sm font-semibold text-gray-700">{list.records.length}</span>}
+          </div>
+        )}
       </header>
-      {list && !list.templates.length && <p className="mt-3 text-sm text-gray-600">
+      {!embedded && list && !list.templates.length && <p className="mt-3 text-sm text-gray-600">
         Sản phẩm này chưa có biểu mẫu pha chế. <Link href={`/items?item=${order.item.id}&view=mixing-templates`} className="text-blue-700 underline">Mở biểu mẫu của sản phẩm</Link>
       </p>}
       {list?.records.length ? (
         <ul className="mt-2 divide-y divide-gray-200">
           {list.records.map((record) => (
             <li key={record.id}>
-              <Link href={productionOrdersHref(page, order.id, "mixing", record.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 text-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold wrap-anywhere">{record.description}</p>
-                  <p className="mt-1 text-gray-600">Phiên bản {record.template_version} · {record.creator_name}</p>
+              <Link href={productionOrdersHref(page, order.id, embedded ? undefined : "mixing", record.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 text-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-gray-700" />
+                  <div className="min-w-0">
+                    <p className="font-semibold wrap-anywhere">{record.description}</p>
+                    <p className="mt-1 text-gray-600">Phiên bản {record.template_version} · {record.creator_name}</p>
+                  </div>
                 </div>
                 <time className="text-gray-600" dateTime={record.created_at}>{dateFormatter.format(new Date(record.created_at))}</time>
               </Link>
@@ -72,13 +85,13 @@ export function MixingRecordsPanel({ order, list, page, closeHref }: {
   );
 }
 
-export function MixingRecordDetail({ order, record, listHref }: {
-  order: ProductionOrder; record?: MixingRecord; listHref: string;
+export function MixingRecordDetail({ order, record, backHref, fromOrder }: {
+  order: ProductionOrder; record?: MixingRecord; backHref: string; fromOrder: boolean;
 }) {
   return (
     <article aria-labelledby="mixing-record-title" className={card}>
-      <Link href={listHref} className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
-        <ArrowLeft aria-hidden="true" size={16} /> Quay lại danh sách phiếu pha chế
+      <Link href={backHref} className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+        <ArrowLeft aria-hidden="true" size={16} /> {fromOrder ? "Quay lại chi tiết lô" : "Quay lại danh sách phiếu pha chế"}
       </Link>
       <header className="mt-3 border-b border-gray-400 px-2 pb-2 text-center text-neutral-600">
         <h2 id="mixing-record-title" className="text-2xl font-bold leading-tight">HỒ SƠ LÔ</h2>

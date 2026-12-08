@@ -27,7 +27,7 @@ export function MixingRecordCompletion({ orderId, recordId, signer, signedAt, si
   }
 
   return (
-    <footer aria-label="Ký xác nhận phiếu pha chế" className="mt-6 border-t border-gray-200 pt-4 text-center">
+    <footer aria-label="Ký xác nhận phiếu pha chế" className="mt-6 border-t border-gray-200 pt-4 text-left">
       <Button type="button" aria-pressed={signedAt !== null} disabled={pending || signedAt !== null} onClick={sign}
         className="h-auto gap-2 bg-transparent text-gray-900 hover:bg-gray-100 disabled:opacity-100">
         {pending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : (
