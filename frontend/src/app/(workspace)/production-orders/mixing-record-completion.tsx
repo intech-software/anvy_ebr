@@ -27,23 +27,25 @@ export function MixingRecordCompletion({ orderId, recordId, signer, signedAt, si
   }
 
   return (
-    <footer aria-label="Ký xác nhận phiếu pha chế" className="mt-6 border-t border-gray-200 pt-4 text-left">
-      <Button type="button" aria-pressed={signedAt !== null} disabled={pending || signedAt !== null} onClick={sign}
-        className="h-auto gap-2 bg-transparent text-gray-900 hover:bg-gray-100 disabled:opacity-100">
-        {pending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : (
-          <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center rounded-sm border ${signedAt ? "border-emerald-700 bg-emerald-700 text-white" : "border-gray-600 bg-white"}`}>
-            {signedAt && <Check className="size-3" strokeWidth={3} />}
-          </span>
+    <footer aria-label="Ký xác nhận phiếu pha chế" className="mt-6 flex justify-end border-t border-gray-200 pt-4">
+      <div className="max-w-full min-w-0 text-center sm:w-1/2">
+        <Button type="button" aria-pressed={signedAt !== null} disabled={pending || signedAt !== null} onClick={sign}
+          className="h-auto max-w-full gap-2 bg-transparent whitespace-normal text-gray-900 hover:bg-gray-100 disabled:opacity-100">
+          {pending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : (
+            <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center rounded-sm border ${signedAt ? "border-emerald-700 bg-emerald-700 text-white" : "border-gray-600 bg-white"}`}>
+              {signedAt && <Check className="size-3" strokeWidth={3} />}
+            </span>
+          )}
+          Hoàn thành giai đoạn pha chế
+        </Button>
+        {signedAt && (
+          <div role="status" className="mt-2 text-sm">
+            <p className="font-semibold">{signer}</p>
+            <time dateTime={signedAt} className="mt-1 block text-xs text-gray-600">{signedLabel}</time>
+          </div>
         )}
-        Hoàn thành giai đoạn pha chế
-      </Button>
-      {signedAt && (
-        <div role="status" className="mt-2 text-sm">
-          <p className="font-semibold">{signer}</p>
-          <time dateTime={signedAt} className="mt-1 block text-xs text-gray-600">{signedLabel}</time>
-        </div>
-      )}
-      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      </div>
     </footer>
   );
 }
