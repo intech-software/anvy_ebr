@@ -5,6 +5,7 @@ import { productionOrdersHref, type ProductionOrder } from "@/lib/production-ord
 import { formatBatchSize } from "./materials-table";
 import { MixingRecordCompletion } from "./mixing-record-completion";
 import { AddMixingRecordDialog, MixingStepPhotoDialog } from "./mixing-record-dialogs";
+import { MixingRecordRowMenu } from "./mixing-record-row-menu";
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const photoTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
@@ -66,8 +67,8 @@ export function MixingRecordsPanel({ order, list, page, closeHref }: {
       {list?.records.length ? (
         <ul className="mt-2 divide-y divide-gray-200">
           {list.records.map((record) => (
-            <li key={record.id}>
-              <Link href={productionOrdersHref(page, order.id, embedded ? undefined : "mixing", record.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 text-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+            <li key={record.id} className="flex items-center gap-1 pr-2 hover:bg-gray-50">
+              <Link href={productionOrdersHref(page, order.id, embedded ? undefined : "mixing", record.id)} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-gray-700" />
                   <div className="min-w-0">
@@ -77,6 +78,7 @@ export function MixingRecordsPanel({ order, list, page, closeHref }: {
                 </div>
                 <time className="text-gray-600" dateTime={record.created_at}>{dateFormatter.format(new Date(record.created_at))}</time>
               </Link>
+              <MixingRecordRowMenu orderId={order.id} recordId={record.id} description={record.description} />
             </li>
           ))}
         </ul>

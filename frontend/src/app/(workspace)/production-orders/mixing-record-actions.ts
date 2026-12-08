@@ -30,3 +30,15 @@ export async function completeMixingRecord(orderId: number, recordId: number) {
   const payload: unknown = await response?.json().catch(() => null);
   return z.object({ message: z.string() }).safeParse(payload).data?.message ?? "Không thể ký hoàn thành phiếu pha chế. Vui lòng thử lại.";
 }
+
+export async function deleteMixingRecord(orderId: number, recordId: number) {
+  if (!mixingRecordId.safeParse(orderId).success || !mixingRecordId.safeParse(recordId).success)
+    return "Không tìm thấy phiếu pha chế.";
+  const response = await fetchProductionOrders(`${mixingRecordsPath(orderId)}/${recordId}`, { method: "DELETE" });
+  if (response?.status === 204) {
+    refresh();
+    return "";
+  }
+  const payload: unknown = await response?.json().catch(() => null);
+  return z.object({ message: z.string() }).safeParse(payload).data?.message ?? "Không thể xóa phiếu pha chế. Vui lòng thử lại.";
+}

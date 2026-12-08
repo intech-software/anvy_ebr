@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Headers,
@@ -76,6 +77,20 @@ export class MixingRecordsController {
       parseId(orderId),
       data.data.template_id,
       data.data.submission_id,
+      await this.auth.getSessionUserId(authorization),
+    );
+  }
+
+  @Delete(':recordId')
+  @HttpCode(204)
+  async delete(
+    @Param('orderId') orderId: string,
+    @Param('recordId') recordId: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.records.delete(
+      parseId(orderId),
+      parseId(recordId),
       await this.auth.getSessionUserId(authorization),
     );
   }

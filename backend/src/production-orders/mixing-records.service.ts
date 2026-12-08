@@ -168,6 +168,42 @@ export class MixingRecordsService {
     );
   }
 
+  async delete(orderId: number, recordId: number, actorId: number) {
+    const keys = await this.prisma.$transaction(async (tx) => {
+      const order = await this.lockOrder(tx, orderId);
+      const record = await tx.productionOrderMixingRecords.findUnique({
+        where: { id: recordId, production_order_id: orderId },
+        select: { ...summary, ...completion },
+      });
+      if (!record)
+        throw new NotFoundException(
+          'Không tìm thấy phiếu pha chế trong lô này.',
+        );
+
+      const photos = await tx.productionOrderMixingStepPhotos.findMany({
+        where: { step: { stage: { record_id: recordId } } },
+        select: { storage_key: true },
+      });
+      await tx.productionOrderMixingRecords.delete({ where: { id: recordId } });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'production_order_mixing_records',
+        entityId: recordId,
+        entityName: order.batch_number,
+        action: 'DELETE',
+        oldValues: {
+          ...record,
+          production_order_id: orderId,
+          created_at: record.created_at.toISOString(),
+          completed_at: record.completed_at?.toISOString() ?? null,
+          photo_count: photos.length,
+        },
+      });
+      return photos.map(({ storage_key }) => storage_key);
+    });
+    await this.storage.remove(keys);
+  }
+
   async complete(orderId: number, recordId: number, actorId: number) {
     await this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, orderId);
