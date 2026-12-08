@@ -53,12 +53,14 @@ function dateOnly(value: Date | null) {
   return value?.toISOString().slice(0, 10) ?? null;
 }
 
-function serializeMaterial<T extends { expiry_date?: Date | null }>(
-  material: T,
-) {
+function serializeMaterial<T extends {
+  expiry_date?: Date | null;
+  actual_export_quantity?: Prisma.Decimal | null;
+}>(material: T) {
   return {
     ...material,
     expiry_date: dateOnly(material.expiry_date ?? null),
+    actual_export_quantity: material.actual_export_quantity?.toFixed() ?? null,
   };
 }
 
@@ -131,6 +133,7 @@ export class ProductionOrdersService {
       select: {
         materials: {
           orderBy: { id: 'asc' },
+          omit: { notes: true },
           include: {
             _count: { select: { weighingPhotos: true } },
             weighingPhotos: {
@@ -163,6 +166,7 @@ export class ProductionOrdersService {
       const material = serializeMaterial(
         await tx.productionOrderMaterials.create({
           data: { ...data, production_order_id: id },
+          omit: { notes: true },
         }),
       );
       await writeAuditLog(tx, {
@@ -396,6 +400,10 @@ export class ProductionOrdersService {
         }
 
         const previous = await this.lockOrder(tx, id);
+        const { item_id, ...changes } = data;
+        if (item_id !== previous.item_id) {
+          throw new BadRequestException('Không thể thay đổi mã sản phẩm của lô.');
+        }
         const productionDate =
           data.production_date === undefined
             ? previous.production_date
@@ -406,7 +414,6 @@ export class ProductionOrdersService {
             : data.expiry_date;
         validateDates(productionDate, expiryDate);
         if (
-          previous.item_id === data.item_id &&
           (data.order_code === undefined ||
             previous.order_code === data.order_code) &&
           previous.batch_number === data.batch_number &&
@@ -420,7 +427,7 @@ export class ProductionOrdersService {
 
         const order = await tx.productionOrders.update({
           where: { id },
-          data,
+          data: changes,
           select: orderSelect,
         });
         await writeAuditLog(tx, {

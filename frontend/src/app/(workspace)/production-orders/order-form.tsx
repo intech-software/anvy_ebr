@@ -2,9 +2,10 @@
 
 import { useActionState, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { OrderProduct, OrderProductPage, ProductionOrder } from "@/lib/production-orders";
 import { saveProductionOrder } from "./actions";
-import { ProductCombobox } from "./product-combobox";
+import { ProductCombobox, productLabel } from "./product-combobox";
 
 const fieldClass = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const outlineButton = "rounded-md border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50";
@@ -49,21 +50,28 @@ export function OrderForm({
     <form ref={formRef} action={submit} className="space-y-4">
       <fieldset disabled={pending} className="space-y-4">
         <div className="space-y-2">
-          <label htmlFor={`${formId}-product`} className="block text-sm font-medium">Mã sản phẩm <span aria-hidden="true">*</span></label>
-          <ProductCombobox
-            id={`${formId}-product`}
-            selected={selected}
-            initialProducts={initialProducts}
-            disabled={pending}
-            formRef={formRef}
-            onSelect={(product) => {
-              if (product?.id !== selected?.id) {
-                setUnitOverride(undefined);
-                if (!order) setExpiryOverride(undefined);
-              }
-              setSelected(product ?? undefined);
-            }}
-          />
+          <label htmlFor={`${formId}-product`} className="block text-sm font-medium">Mã sản phẩm{!order && <span aria-hidden="true"> *</span>}</label>
+          {order ? (
+            <>
+              <Input id={`${formId}-product`} value={productLabel(order.item)} readOnly className="bg-gray-50 text-gray-700" />
+              <input type="hidden" name="item_id" value={order.item.id} />
+            </>
+          ) : (
+            <ProductCombobox
+              id={`${formId}-product`}
+              selected={selected}
+              initialProducts={initialProducts}
+              disabled={pending}
+              formRef={formRef}
+              onSelect={(product) => {
+                if (product?.id !== selected?.id) {
+                  setUnitOverride(undefined);
+                  setExpiryOverride(undefined);
+                }
+                setSelected(product ?? undefined);
+              }}
+            />
+          )}
         </div>
         <div>
           <label htmlFor={`${formId}-order-code`} className="mb-1 block text-sm font-medium">Mã lệnh</label>

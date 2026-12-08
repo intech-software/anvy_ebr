@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { ImportPreviewToken } from '../import-preview-token';
-import { materialSchema } from './production-order-input.schema';
 import {
   maxMaterialRows,
+  workbookMaterialSchema,
   workbookOrderSchema,
   type ProductionOrderWorkbook,
 } from './production-order-workbook';
@@ -16,7 +16,7 @@ const tokenSchema = z.object({
     productName: z.string(),
     itemType: z.enum(['BTP', 'TP']).optional(),
     order: workbookOrderSchema,
-    materials: z.array(materialSchema).min(1).max(maxMaterialRows),
+    materials: z.array(workbookMaterialSchema).min(1).max(maxMaterialRows),
   }),
 });
 
@@ -52,7 +52,7 @@ export class ProductionOrderImportToken {
           ...row,
           batch_number: row.batch_number ?? '',
           expiry_date: serializeDate(row.expiry_date),
-          notes: row.notes ?? '',
+          actual_export_quantity: row.actual_export_quantity?.toFixed() ?? null,
         })),
       },
     });

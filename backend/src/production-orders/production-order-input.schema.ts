@@ -37,9 +37,12 @@ export const materialSchema = z.object({
     .max(191)
     .transform((value) => value || null),
   expiry_date: optionalDate,
-  notes: z
+  actual_export_quantity: z
     .string()
     .trim()
-    .max(4000)
-    .transform((value) => value || null),
+    .regex(/^\d{1,15}(?:[.,]\d{1,6})?$/)
+    .transform((quantity) => new Prisma.Decimal(quantity.replace(',', '.')))
+    .nullable()
+    .optional(),
+  unit: z.string().trim().max(191).transform((value) => value || null).nullable().optional(),
 });

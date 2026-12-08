@@ -50,7 +50,7 @@ export function OrderDialog({
           <Dialog.Title className="mb-4 px-8 text-center text-lg font-semibold">
             {order ? "Sửa lệnh sản xuất" : "Thêm lệnh sản xuất"}
           </Dialog.Title>
-          <Dialog.Description className="sr-only">Chọn sản phẩm và nhập thông tin lô.</Dialog.Description>
+          <Dialog.Description className="sr-only">{order ? "Cập nhật thông tin lô." : "Chọn sản phẩm và nhập thông tin lô."}</Dialog.Description>
           <OrderForm order={order} listPage={listPage} initialProducts={initialProducts} onCancel={() => changeOpen(false)} />
           <Dialog.Close asChild>
             <button type="button" aria-label="Đóng hộp thoại" className="absolute top-3 right-3 grid size-8 place-items-center rounded-md text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">

@@ -225,6 +225,9 @@ model ProductionOrderMaterials {
   batch_number        String?          @db.VarChar(191)
   expiry_date         DateTime?        @db.Date
   notes               String?          @db.Text
+  actual_export_quantity Decimal?      @db.Decimal(21, 6)
+  actual_export_rows  Int              @default(1)
+  unit                String?          @db.VarChar(191)
   productionOrder     ProductionOrders @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
   weighingPhotos      ProductionOrderWeighingPhotos[]
 

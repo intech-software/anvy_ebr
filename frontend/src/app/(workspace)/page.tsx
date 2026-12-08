@@ -58,7 +58,7 @@ export default async function Home({
   const [response, detailResponse, products, materialsResponse, hygieneResponse, mixingResponse] = await Promise.all([
     fetchProductionOrders(`?page=${page}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
-    creating || editing ? searchOrderProducts("", 1) : null,
+    creating ? searchOrderProducts("", 1) : null,
     selectedId === undefined || viewingHygieneCheck || viewingMixing ? null : fetchProductionOrders(`/${selectedId}/materials`),
     selectedId === undefined || viewingMaterials || viewingMixing ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
     selectedId === undefined || viewingMaterials || viewingHygieneCheck ? null

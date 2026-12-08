@@ -36,7 +36,9 @@ const productionOrderMaterialSchema = z.object({
   material_name: z.string(),
   batch_number: z.string().nullable(),
   expiry_date: z.iso.date().nullable(),
-  notes: z.string().nullable(),
+  actual_export_quantity: z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/).nullable().default(null),
+  actual_export_rows: z.number().int().positive().default(1),
+  unit: z.string().nullable().default(null),
 });
 export const productionOrderMaterialsSchema = z.array(productionOrderMaterialSchema.extend({
   photo_count: z.number().int().nonnegative().default(0),

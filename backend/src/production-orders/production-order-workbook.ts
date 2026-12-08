@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
   Workbook,
   type Cell,
@@ -12,6 +13,9 @@ import { materialSchema, orderSchema } from './production-order-input.schema';
 
 export const maxProductionOrderWorkbookBytes = 2 * 1024 * 1024;
 export const maxMaterialRows = 500;
+export const workbookMaterialSchema = materialSchema.extend({
+  actual_export_rows: z.number().int().min(1).max(maxMaterialRows).default(1),
+});
 export const workbookOrderSchema = orderSchema.omit({ item_id: true }).extend({
   order_code: z.string().trim().min(1).max(191),
   unit: orderSchema.shape.unit.nullable(),
@@ -67,6 +71,17 @@ function materialCell(row: Row, column: number) {
   const cell = row.getCell(column);
   // A vertical merge shares a value down the column, not with neighboring fields.
   return cell.master.col === cell.col ? cell.master : null;
+}
+
+function quantityText(cell: Cell) {
+  const value = cellValue(cell);
+  if (value == null) return null;
+  if (typeof value === 'number') return new Prisma.Decimal(value).toFixed();
+  const text = cellText(cell);
+  if (/^[\s—–-]*$/.test(text)) return null;
+  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(text)) return text.replace(/\./g, '');
+  if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(text)) return text.replace(/,/g, '');
+  return text;
 }
 
 function dateText(value: CellValue, date1904: boolean) {
@@ -149,7 +164,7 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     );
   }
 
-  let header: { row: number; expiry: number; notes: number } | undefined;
+  let header: { row: number; expiry: number; actualExport: number; unit: number } | undefined;
   let productionDateRow: number | undefined;
   let expiryDateRow: number | undefined;
   let footerRow = sheet.rowCount + 1;
@@ -162,14 +177,21 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
       second.startsWith('nguyen lieu')
     ) {
       let expiry = 0;
-      let notes = 0;
+      let actualExport = 0;
+      let unit = 0;
       row.eachCell((cell, column) => {
         const heading = label(cell.master.text);
         if (/^(hsd\b|han su dung\b|expiry date\b)/.test(heading))
           expiry ||= column;
-        if (heading.startsWith('ghi chu')) notes ||= column;
+        if (/^(don vi|dvt|unit)\b/.test(heading)) unit ||= column;
+        if (
+          /^(so luong thuc xuat|sl thuc xuat|actual export quantity)\b/.test(
+            heading,
+          )
+        )
+          actualExport ||= column;
       });
-      if (expiry && notes) header = { row: number, expiry, notes };
+      if (expiry) header = { row: number, expiry, actualExport, unit };
     }
     if (!header || number <= header.row) return;
     if (/^(nsx\b|ngay san xuat\b)/.test(second)) productionDateRow ??= number;
@@ -197,7 +219,8 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
   const {
     row: materialHeaderRow,
     expiry: materialExpiryColumn,
-    notes: materialNotesColumn,
+    actualExport: materialActualExportColumn,
+    unit: materialUnitColumn,
   } = header;
 
   const productCode = cellText(sheet.getCell('C9'));
@@ -248,7 +271,9 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     );
   }
 
-  const materials: (typeof materialSchema._output)[] = [];
+  const materials: z.output<typeof workbookMaterialSchema>[] = [];
+  // The first imported row owns the quantity for all imported rows covered by the Excel cell.
+  const quantityOwners = new Map<string, (typeof materials)[number]>();
   sheet.eachRow((row, number) => {
     if (
       number <= materialHeaderRow ||
@@ -260,20 +285,25 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     const nameCell = materialCell(row, 2);
     const batchCell = materialCell(row, 3);
     const expiryCell = materialCell(row, materialExpiryColumn);
-    const notesCell = materialCell(row, materialNotesColumn);
+    const unitCell = materialUnitColumn ? materialCell(row, materialUnitColumn) : null;
+    const quantityCell = materialActualExportColumn
+      ? materialCell(row, materialActualExportColumn)
+      : null;
     const name = nameCell ? cellText(nameCell) : '';
     const batch = batchCell ? cellText(batchCell) : '';
     const normalizedBatch = /^[—–-]$/.test(batch) ? '' : batch;
     const expiry = expiryCell
       ? dateText(cellValue(expiryCell), date1904)
       : null;
-    const notes = notesCell ? cellText(notesCell) : '';
     const isOwnCell = (cell: Cell | null) =>
       cell !== null && Number(cell.row) === number;
     const hasOwnDetails =
       (isOwnCell(batchCell) && normalizedBatch) ||
       (isOwnCell(expiryCell) && expiry !== null) ||
-      (isOwnCell(notesCell) && notes);
+      (name &&
+        quantityCell &&
+        isOwnCell(quantityCell) &&
+        quantityCell.value != null);
     // Ignore blank slots pre-numbered in Excel and empty children of merged names.
     if (
       !hasOwnDetails &&
@@ -284,21 +314,29 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
     )
       return;
 
-    const material = materialSchema.safeParse({
+    const owner = quantityCell && quantityOwners.get(quantityCell.address);
+    const material = workbookMaterialSchema.safeParse({
       material_name: name,
       batch_number: normalizedBatch,
       expiry_date: expiry,
-      notes,
+      unit: unitCell ? cellText(unitCell) : null,
+      actual_export_quantity:
+        quantityCell && !owner ? quantityText(quantityCell) : null,
     });
     if (!material.success)
       throw new BadRequestException(
-        `Kiểm tra thông tin nguyên liệu tại dòng ${number}.`,
+        material.error.issues.some(({ path }) => path[0] === 'actual_export_quantity')
+          ? `Kiểm tra số lượng thực xuất ở ô ${quantityCell?.address}. Nhập số không âm, tối đa 6 chữ số thập phân.`
+          : `Kiểm tra thông tin nguyên liệu tại dòng ${number}.`,
       );
     if (materials.length >= maxMaterialRows)
       throw new BadRequestException(
         `Mỗi tệp chỉ được nhập tối đa ${maxMaterialRows} dòng nguyên liệu.`,
       );
     materials.push(material.data);
+    if (owner) owner.actual_export_rows += 1;
+    else if (quantityCell && material.data.actual_export_quantity != null)
+      quantityOwners.set(quantityCell.address, material.data);
   });
   if (!materials.length)
     throw new BadRequestException('Sheet đầu tiên chưa có dòng nguyên liệu.');

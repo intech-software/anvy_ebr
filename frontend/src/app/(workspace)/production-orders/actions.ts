@@ -99,7 +99,7 @@ export async function addProductionOrderMaterial(id: number, data: FormData) {
       material_name: data.get("material_name"),
       batch_number: data.get("batch_number"),
       expiry_date: data.get("expiry_date") || null,
-      notes: data.get("notes"),
+      actual_export_quantity: data.get("actual_export_quantity")?.toString().trim() || null,
     }),
   });
   if (response?.status === 400) return "Vui lòng kiểm tra thông tin nguyên liệu.";

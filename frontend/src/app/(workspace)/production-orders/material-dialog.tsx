@@ -10,6 +10,7 @@ const fieldClass = "w-full rounded-md border border-gray-300 px-3 py-2 text-sm f
 const fields = [
   { name: "material_name", label: "Tên nguyên liệu", required: true, maxLength: 191 },
   { name: "batch_number", label: "Số lô", maxLength: 191 },
+  { name: "actual_export_quantity", label: "Số lượng thực xuất", maxLength: 22, inputMode: "decimal" },
   { name: "expiry_date", label: "Hạn sử dụng", type: "date" },
 ] as const;
 
@@ -59,15 +60,12 @@ export function MaterialDialog({ orderId }: { orderId: number }) {
                     name={name}
                     type={"type" in field ? field.type : "text"}
                     maxLength={"maxLength" in field ? field.maxLength : undefined}
+                    inputMode={"inputMode" in field ? field.inputMode : undefined}
                     required={"required" in field}
                     className={fieldClass}
                   />
                 </label>
               ))}
-              <label className="grid gap-1 text-sm font-medium">
-                Ghi chú
-                <textarea name="notes" rows={2} maxLength={4000} className={fieldClass} />
-              </label>
               {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
               <div className="flex justify-end gap-2">
                 <Dialog.Close asChild>
