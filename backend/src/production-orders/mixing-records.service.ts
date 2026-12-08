@@ -19,6 +19,7 @@ const summary = {
 const photoSummary = {
   id: true,
   photographer_name: true,
+  created_at: true,
 } satisfies Prisma.ProductionOrderMixingStepPhotosSelect;
 
 @Injectable()

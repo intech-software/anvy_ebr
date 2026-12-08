@@ -13,6 +13,14 @@ export const mixingActivityTemplateSchema = z.object({
 export const mixingActivityTemplatesSchema = z.array(mixingActivityTemplateSchema);
 export type MixingActivityTemplate = z.infer<typeof mixingActivityTemplateSchema>;
 
+export const mixingTemplateSourcesSchema = z.object({
+  templates: z.array(mixingActivityTemplateSchema.extend({
+    item: z.object({ item_code: z.string(), item_name: z.string(), item_type: z.enum(["BTP", "TP", "UNCLASSIFIED"]) }),
+  })),
+  hasMore: z.boolean(),
+});
+export type MixingTemplateSources = z.infer<typeof mixingTemplateSourcesSchema>;
+
 const stepSchema = z.object({ id: z.int32().positive(), step_name: z.string(), step_order: z.int32().positive() });
 const stageSchema = z.object({ id: z.int32().positive(), stage_name: z.string(), stage_order: z.int32().positive(), steps: z.array(stepSchema) });
 export type MixingActivityStage = z.infer<typeof stageSchema>;

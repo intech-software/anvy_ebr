@@ -4,6 +4,7 @@ import type { Item } from "@/lib/items";
 import type { MixingActivityTemplate } from "@/lib/mixing-activity-templates";
 import { formatBatchSize } from "../production-orders/materials-table";
 import { AddMixingActivityTemplateDialog } from "./add-mixing-activity-template-dialog";
+import { CopyMixingActivityTemplateDialog } from "./copy-mixing-activity-template-dialog";
 
 export function MixingActivityTemplatesPanel({ item, templates, closeHref, detailHref }: {
   item: Item;
@@ -23,19 +24,23 @@ export function MixingActivityTemplatesPanel({ item, templates, closeHref, detai
             {closeHref && <p className="mt-2 text-sm font-medium wrap-anywhere text-gray-600">{item.item_code} - {item.item_name}</p>}
           </div>
         </div>
-        <AddMixingActivityTemplateDialog itemId={item.id} itemCode={item.item_code} />
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <CopyMixingActivityTemplateDialog itemId={item.id} itemCode={item.item_code} />
+          <AddMixingActivityTemplateDialog itemId={item.id} itemCode={item.item_code} />
+        </div>
       </header>
       {templates?.length ? (
         <ul className="divide-y divide-gray-200">
           {templates.map((template) => (
-            <li key={template.id}>
-              <Link href={detailHref(template.id)} className="flex min-h-16 items-center justify-between gap-4 px-3 py-3 text-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600">
+            <li key={template.id} className="flex items-center gap-1 pr-1 hover:bg-gray-50">
+              <Link href={detailHref(template.id)} className="flex min-h-16 min-w-0 flex-1 items-center justify-between gap-4 px-3 py-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600">
                 <div className="min-w-0">
                   <p className="font-semibold whitespace-pre-wrap wrap-anywhere">{template.description}</p>
                   <p className="mt-1 text-gray-600">Phiên bản {template.version}</p>
                 </div>
                 <p className="max-w-1/3 shrink-0 text-right wrap-anywhere text-gray-700">{formatBatchSize(template.batch_size)} {template.unit_of_measure}</p>
               </Link>
+              <AddMixingActivityTemplateDialog itemId={item.id} itemCode={item.item_code} source={template} />
             </li>
           ))}
         </ul>

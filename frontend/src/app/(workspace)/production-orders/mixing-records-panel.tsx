@@ -1,12 +1,37 @@
 import { ArrowLeft, X } from "lucide-react";
 import Link from "next/link";
-import type { MixingRecord, MixingRecordsList } from "@/lib/mixing-records";
+import type { MixingRecord, MixingRecordsList, MixingRecordStep } from "@/lib/mixing-records";
 import { productionOrdersHref, type ProductionOrder } from "@/lib/production-orders";
 import { formatBatchSize } from "./materials-table";
 import { AddMixingRecordDialog, MixingStepPhotoDialog } from "./mixing-record-dialogs";
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+const photoTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
+  hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "Asia/Ho_Chi_Minh",
+});
 const card = "mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md";
+
+function StepPhotographers({ photos }: { photos: MixingRecordStep["photos"] }) {
+  if (!photos.length) return "—";
+  const photographers = new Map<string, Map<string, string>>();
+  for (const { photographer_name, created_at } of photos) {
+    const times = photographers.get(photographer_name) ?? new Map<string, string>();
+    if (created_at) times.set(photoTimeFormatter.format(new Date(created_at)), created_at);
+    photographers.set(photographer_name, times);
+  }
+  return (
+    <div className="space-y-2">
+      {[...photographers].map(([name, times]) => (
+        <div key={name}>
+          <span>{name}</span>
+          {[...times].map(([label, timestamp]) => (
+            <time key={label} dateTime={timestamp} className="mt-1 block text-xs text-gray-600">{label}</time>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function MixingRecordsPanel({ order, list, page, closeHref }: {
   order: ProductionOrder; list?: MixingRecordsList; page: number; closeHref: string;
@@ -61,27 +86,30 @@ export function MixingRecordDetail({ order, record, listHref }: {
       </header>
       {!record ? <p role="alert" className="mt-4 text-sm text-gray-600">Không thể tải chi tiết phiếu pha chế.</p> : (
         <div className="mt-4 overflow-x-auto">
-          <table aria-label="Các bước pha chế" className="w-full min-w-[360px] table-fixed border-collapse border border-black text-sm">
-            <colgroup><col className="w-3/5" /><col className="w-1/5" /><col className="w-1/5" /></colgroup>
+          <table aria-label="Các bước pha chế" className="w-full min-w-[440px] table-fixed border-collapse border border-black text-sm">
+            <colgroup><col className="w-1/2" /><col className="w-[14%]" /><col className="w-[14%]" /><col className="w-[22%]" /></colgroup>
             <thead><tr>
-              {["Bước tiến hành", "Hình ảnh", "Người thực hiện"].map((label) => <th key={label} scope="col" className="h-12 border border-black px-2 text-center font-semibold">{label}</th>)}
+              {["Bước tiến hành", "Chụp ảnh", "Xem ảnh", "Người thực hiện"].map((label) => <th key={label} scope="col" className="h-12 border border-black px-2 text-center font-semibold">{label}</th>)}
             </tr></thead>
             {record.stages.map((stage) => (
               <tbody key={stage.id}>
-                <tr><th scope="rowgroup" colSpan={3} className="border border-black bg-gray-50 px-2 py-2 text-left font-semibold">Giai đoạn {stage.stage_order}: {stage.stage_name}</th></tr>
+                <tr><th scope="rowgroup" colSpan={4} className="border border-black bg-gray-50 px-2 py-2 text-left font-semibold">Giai đoạn {stage.stage_order}: {stage.stage_name}</th></tr>
                 {stage.steps.map((step) => (
                   <tr key={step.id}>
                     <td className="border border-black px-2 py-2 whitespace-pre-wrap wrap-anywhere">Bước {step.step_order}: {step.step_name}</td>
                     <td className="border border-black p-2 text-center">
-                      <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} />
+                      <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="capture" />
                     </td>
-                    <td className="border border-black px-2 py-2 wrap-anywhere">{[...new Set(step.photos.map((photo) => photo.photographer_name))].join(", ") || "—"}</td>
+                    <td className="border border-black p-2 text-center">
+                      <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="view" />
+                    </td>
+                    <td className="border border-black px-2 py-2 text-center align-middle wrap-anywhere"><StepPhotographers photos={step.photos} /></td>
                   </tr>
                 ))}
-                {!stage.steps.length && <tr><td colSpan={3} className="border border-black p-2 text-center text-gray-600">Chưa có bước tiến hành.</td></tr>}
+                {!stage.steps.length && <tr><td colSpan={4} className="border border-black p-2 text-center text-gray-600">Chưa có bước tiến hành.</td></tr>}
               </tbody>
             ))}
-            {!record.stages.length && <tbody><tr><td colSpan={3} className="border border-black p-3 text-center text-gray-600">Chưa có giai đoạn pha chế.</td></tr></tbody>}
+            {!record.stages.length && <tbody><tr><td colSpan={4} className="border border-black p-3 text-center text-gray-600">Chưa có giai đoạn pha chế.</td></tr></tbody>}
           </table>
         </div>
       )}

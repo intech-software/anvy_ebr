@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
-import { mixingActivityTemplateSchema, type MixingStageOperation } from "@/lib/mixing-activity-templates";
+import { mixingActivityTemplateSchema, mixingTemplateSourcesSchema, type MixingStageOperation } from "@/lib/mixing-activity-templates";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string) {
   const rawMonths = formData.get("shelf_life_months");
@@ -75,6 +75,35 @@ export async function createMixingActivityTemplate(itemId: number, data: FormDat
   }
   refresh();
   return "";
+}
+
+export async function searchMixingTemplateSources(keyword: string, page: number) {
+  const filter = z.object({ keyword: z.string().trim().max(191), page: z.int().min(1).max(42_949_672) }).safeParse({ keyword, page });
+  if (!filter.success) return null;
+  const query = new URLSearchParams({ q: filter.data.keyword, page: String(filter.data.page) });
+  const response = await fetchItems(`/mixing-activity-templates?${query}`);
+  return response?.ok ? mixingTemplateSourcesSchema.safeParse(await response.json().catch(() => null)).data ?? null : null;
+}
+
+export async function copyMixingActivityTemplate(itemId: number, sourceId: number, submissionId: string, fields?: FormData) {
+  const id = z.int32().positive();
+  if (!id.safeParse(itemId).success || !id.safeParse(sourceId).success || !z.uuid().safeParse(submissionId).success) return "Vui lòng chọn biểu mẫu nguồn.";
+  const response = await fetchItems(`/${itemId}/mixing-activity-templates/copy`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source_template_id: sourceId,
+      submission_id: submissionId,
+      ...(fields && {
+        version: Number(fields.get("version")),
+        batch_size: fields.get("batch_size"),
+        unit_of_measure: fields.get("unit_of_measure"),
+        description: fields.get("description"),
+      }),
+    }),
+    signal: AbortSignal.timeout(35_000),
+  });
+  return readMixingMutation(response, "Không thể sao chép biểu mẫu pha chế. Vui lòng thử lại.");
 }
 
 export async function changeMixingStage(itemId: number, templateId: number, operation: MixingStageOperation) {

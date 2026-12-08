@@ -10,7 +10,10 @@ import { randomUUID } from 'node:crypto';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type { ItemWorkbookPreviewRow, ItemWorkbookRow } from './items-workbook';
-import type { MixingActivityTemplateInput } from './mixing-activity-template.schema';
+import type {
+  CopyMixingActivityTemplateInput,
+  MixingActivityTemplateInput,
+} from './mixing-activity-template.schema';
 import type {
   MixingStageOperation,
   MixingStageStepInput,
@@ -39,6 +42,19 @@ const mixingStepSelect = {
   step_name: true,
   step_order: true,
 } satisfies Prisma.MixingActivityTemplateStageStepsSelect;
+
+function scalePlaceholders(value: string, factor: Prisma.Decimal | null) {
+  if (!factor) return value;
+  return value.replace(
+    /\{\{\s*(-?\d+(?:[.,]\d+)?)\s*\}\}/g,
+    (_, raw: string) => {
+      const scaled = new Prisma.Decimal(raw.replace(',', '.'))
+        .mul(factor)
+        .toFixed();
+      return `{{${raw.includes(',') ? scaled.replace('.', ',') : scaled}}}`;
+    },
+  );
+}
 
 function validateItemId(id: number) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
@@ -112,6 +128,165 @@ export class ItemsService {
     });
     if (!item) throw new NotFoundException('Item not found');
     return item.mixingActivityTemplates;
+  }
+
+  async listMixingTemplateSources(q: string, page: number) {
+    const keyword = q.replace(/[\\%_]/g, '\\$&');
+    const version = Number(q);
+    const rows = await this.prisma.mixingActivityTemplates.findMany({
+      where: keyword
+        ? {
+            OR: [
+              { item: { item_code: { contains: keyword } } },
+              { item: { item_name: { contains: keyword } } },
+              { description: { contains: keyword } },
+              ...(Number.isInteger(version) &&
+              version > 0 &&
+              version <= 2_147_483_647
+                ? [{ version }]
+                : []),
+            ],
+          }
+        : undefined,
+      select: {
+        ...mixingActivityTemplateSummary,
+        item: { select: { item_code: true, item_name: true, item_type: true } },
+      },
+      orderBy: [
+        { item: { item_code: 'asc' } },
+        { version: 'desc' },
+        { id: 'desc' },
+      ],
+      skip: (page - 1) * itemPageSize,
+      take: itemPageSize + 1,
+    });
+    return {
+      templates: rows.slice(0, itemPageSize),
+      hasMore: rows.length > itemPageSize,
+    };
+  }
+
+  async copyMixingActivityTemplate(
+    id: number,
+    actorId: number,
+    input: CopyMixingActivityTemplateInput,
+  ) {
+    validateItemId(id);
+    return this.prisma.$transaction(
+      async (tx) => {
+        const item = await this.lockItem(tx, id);
+        const existing = await tx.mixingActivityTemplates.findUnique({
+          where: {
+            item_id_submission_id: {
+              item_id: id,
+              submission_id: input.submission_id,
+            },
+          },
+          select: mixingActivityTemplateSummary,
+        });
+        if (existing) return existing;
+
+        const [locked] = await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM mixing_activity_templates WHERE id = ${input.source_template_id} FOR UPDATE
+      `;
+        if (!locked)
+          throw new NotFoundException('Không tìm thấy biểu mẫu nguồn.');
+        const source = await tx.mixingActivityTemplates.findUniqueOrThrow({
+          where: { id: locked.id },
+          select: {
+            ...mixingActivityTemplateSummary,
+            item_id: true,
+            stages: {
+              select: {
+                stage_name: true,
+                stage_order: true,
+                steps: { select: { step_name: true, step_order: true } },
+              },
+            },
+          },
+        });
+        let version = input.version;
+        if (version === undefined) {
+          const { _max } = await tx.mixingActivityTemplates.aggregate({
+            where: { item_id: id },
+            _max: { version: true },
+          });
+          version = (_max.version ?? 0) + 1;
+          if (version > 2_147_483_647)
+            throw new ConflictException(
+              'Đã đạt phiên bản tối đa. Hãy chọn phiên bản cho bản sao.',
+            );
+        }
+        const batch_size =
+          input.batch_size === undefined
+            ? source.batch_size
+            : new Prisma.Decimal(input.batch_size);
+        const unit_of_measure = input.unit_of_measure ?? source.unit_of_measure;
+        const factor =
+          source.item_id === id &&
+          unit_of_measure === source.unit_of_measure &&
+          source.batch_size.gt(0) &&
+          !batch_size.eq(source.batch_size)
+            ? batch_size.div(source.batch_size)
+            : null;
+        const description = scalePlaceholders(
+          input.description ?? source.description,
+          factor,
+        );
+        const stages = source.stages.map((stage) => ({
+          stage_name: scalePlaceholders(stage.stage_name, factor),
+          stage_order: stage.stage_order,
+          submission_id: randomUUID(),
+          steps: {
+            create: stage.steps.map((step) => ({
+              step_name: scalePlaceholders(step.step_name, factor),
+              step_order: step.step_order,
+              submission_id: randomUUID(),
+            })),
+          },
+        }));
+        if (
+          description.length > 2000 ||
+          stages.some(
+            (stage) =>
+              stage.stage_name.length > 255 ||
+              stage.steps.create.some((step) => step.step_name.length > 255),
+          )
+        )
+          throw new BadRequestException(
+            'Nội dung sau khi đổi cỡ lô vượt số ký tự cho phép.',
+          );
+        const template = await tx.mixingActivityTemplates.create({
+          data: {
+            item_id: id,
+            submission_id: input.submission_id,
+            version,
+            batch_size,
+            unit_of_measure,
+            description,
+            stages: { create: stages },
+          },
+          select: mixingActivityTemplateSummary,
+        });
+        await writeAuditLog(tx, {
+          actorId,
+          entityType: 'mixing_activity_templates',
+          entityId: template.id,
+          entityName: item.item_code,
+          action: 'CREATE',
+          newValues: {
+            source_template_id: source.id,
+            item_id: id,
+            version,
+            batch_size: batch_size.toString(),
+            unit_of_measure,
+            description,
+          },
+        });
+        return template;
+      },
+      { timeout: 30_000 },
+    );
   }
 
   async createMixingActivityTemplate(

@@ -17,3 +17,14 @@ export const mixingActivityTemplateInput = z.object({
 export type MixingActivityTemplateInput = z.infer<
   typeof mixingActivityTemplateInput
 >;
+
+export const copyMixingActivityTemplateInput = mixingActivityTemplateInput
+  .partial()
+  .extend({
+    submission_id: z.uuid(),
+    source_template_id: z.int32().positive(),
+  });
+
+export type CopyMixingActivityTemplateInput = z.infer<
+  typeof copyMixingActivityTemplateInput
+>;

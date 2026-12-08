@@ -41,7 +41,7 @@ export const itemImportPreviewSchema = z.object({
 
 export type ItemImportPreview = z.infer<typeof itemImportPreviewSchema>;
 
-type MixingTemplatePath = `/${number}/mixing-activity-templates${"" | `/${number}` | `/${number}/stages${"" | `/${number}/steps`}`}`;
+type MixingTemplatePath = `/mixing-activity-templates?${string}` | `/${number}/mixing-activity-templates${"" | "/copy" | `/${number}` | `/${number}/stages${"" | `/${number}/steps`}`}`;
 
 export async function fetchItems(path: "" | `?${string}` | `/${number}` | MixingTemplatePath | "/template" | "/import" | "/import/preview", init?: RequestInit) {
   const token = (await cookies()).get(accessTokenCookie)?.value;

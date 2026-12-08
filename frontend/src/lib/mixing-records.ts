@@ -2,7 +2,7 @@ import { z } from "zod";
 import { mixingActivityTemplatesSchema } from "./mixing-activity-templates";
 
 export const mixingRecordId = z.int32().positive();
-const photo = z.object({ id: mixingRecordId, photographer_name: z.string() });
+const photo = z.object({ id: mixingRecordId, photographer_name: z.string(), created_at: z.iso.datetime().optional() });
 const step = z.object({ id: mixingRecordId, step_name: z.string(), step_order: z.int32().positive(), photos: z.array(photo) });
 const stage = z.object({ id: mixingRecordId, stage_name: z.string(), stage_order: z.int32().positive(), steps: z.array(step) });
 export const mixingRecordSummary = z.object({

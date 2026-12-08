@@ -56,7 +56,10 @@ import {
   readItemsWorkbook,
 } from './items-workbook';
 import { ItemsService, itemPageSize } from './items.service';
-import { mixingActivityTemplateInput } from './mixing-activity-template.schema';
+import {
+  copyMixingActivityTemplateInput,
+  mixingActivityTemplateInput,
+} from './mixing-activity-template.schema';
 import {
   mixingStageOperation,
   mixingStageStepInput,
@@ -219,6 +222,39 @@ export class ItemsController {
     return this.items.importRows(
       actorId,
       this.importToken.verify(actorId, token, importTokenSchema).rows,
+    );
+  }
+
+  @Get('mixing-activity-templates')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Tìm biểu mẫu pha chế để sao chép' })
+  listMixingTemplateSources(@Query() query: unknown) {
+    const parsed = filtersSchema.safeParse(query);
+    if (!parsed.success)
+      throw new BadRequestException('Bộ lọc biểu mẫu không hợp lệ.');
+    return this.items.listMixingTemplateSources(
+      parsed.data.q,
+      parsed.data.page,
+    );
+  }
+
+  @Post(':id/mixing-activity-templates/copy')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Sao chép biểu mẫu pha chế' })
+  async copyMixingActivityTemplate(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const parsed = copyMixingActivityTemplateInput.safeParse(body);
+    if (!parsed.success)
+      throw new BadRequestException(
+        'Vui lòng kiểm tra phiên bản, cỡ lô, đơn vị tính và mô tả của bản sao.',
+      );
+    return this.items.copyMixingActivityTemplate(
+      id,
+      await this.auth.getSessionUserId(authorization),
+      parsed.data,
     );
   }
 

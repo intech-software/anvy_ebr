@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Camera, Plus, X } from "lucide-react";
+import { Camera, Eye, Plus, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
@@ -84,27 +84,29 @@ export function AddMixingRecordDialog({ orderId, batchNumber, templates, listHre
   );
 }
 
-export function MixingStepPhotoDialog({ orderId, recordId, batchNumber, step }: {
-  orderId: number; recordId: number; batchNumber: string; step: MixingRecordStep;
+export function MixingStepPhotoDialog({ orderId, recordId, batchNumber, step, mode }: {
+  orderId: number; recordId: number; batchNumber: string; step: MixingRecordStep; mode: "capture" | "view";
 }) {
   const [open, setOpen] = useState(false);
   const path = mixingStepPhotosPath(orderId, recordId, step.id);
+  const viewing = mode === "view";
+  const action = viewing ? "Xem ảnh" : "Chụp ảnh";
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button type="button" aria-label={`Chụp ảnh bước ${step.step_order}: ${step.step_name}`} title="Chụp ảnh"
+        <Button type="button" aria-label={`${action} bước ${step.step_order}: ${step.step_name}`} title={action}
+          disabled={viewing && !step.photos.length}
           className={`h-8 gap-1 px-2 text-xs has-[>svg]:px-2 ${outline}`}>
-          <Camera aria-hidden="true" className="size-4" />{step.photos.length > 0 && step.photos.length}
+          {viewing ? <Eye aria-hidden="true" className="size-4" /> : <Camera aria-hidden="true" className="size-4" />}
+          {viewing && step.photos.length > 0 && step.photos.length}
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
-        <ProductionPhotoForm title="Chụp ảnh pha chế" description={`Bước ${step.step_order}: ${step.step_name} · Số lô ${batchNumber}`}
-          uploadField="upload_id" filenamePrefix="anh-pha-che" savePhotos={(data) => saveMixingPhotos(path, data)} onSaved={() => setOpen(false)}>
-          {step.photos.length > 0 && (
-            <section className="mt-4 border-t border-gray-200 pt-4" aria-label="Ảnh đã chụp">
-              <h3 className="mb-2 text-sm font-semibold">Ảnh đã chụp</h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <ProductionPhotoForm title={viewing ? "Ảnh đã chụp" : "Chụp ảnh pha chế"} description={`Bước ${step.step_order}: ${step.step_name} · Số lô ${batchNumber}`}
+          uploadField="upload_id" filenamePrefix="anh-pha-che" savePhotos={viewing ? undefined : (data) => saveMixingPhotos(path, data)} onSaved={() => setOpen(false)}>
+          {viewing && (
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {step.photos.map((photo, index) => {
                   const src = `/api/production-orders${path}/${photo.id}`;
                   const label = `Ảnh pha chế ${index + 1} · ${photo.photographer_name}`;
@@ -117,7 +119,6 @@ export function MixingStepPhotoDialog({ orderId, recordId, batchNumber, step }: 
                   );
                 })}
               </div>
-            </section>
           )}
         </ProductionPhotoForm>
       </Dialog.Portal>
