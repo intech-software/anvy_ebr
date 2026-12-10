@@ -38,6 +38,10 @@ const orderSelect = {
 } satisfies Prisma.ProductionOrdersSelect;
 
 type Order = Prisma.ProductionOrdersGetPayload<{ select: typeof orderSelect }>;
+type MaterialInput = Omit<
+  Prisma.ProductionOrderMaterialsUncheckedCreateInput,
+  'id' | 'production_order_id'
+>;
 
 interface OrderInput {
   item_id: number;
@@ -169,14 +173,7 @@ export class ProductionOrdersService {
     }));
   }
 
-  async createMaterial(
-    actorId: number,
-    id: number,
-    data: Omit<
-      Prisma.ProductionOrderMaterialsUncheckedCreateInput,
-      'id' | 'production_order_id'
-    >,
-  ) {
+  async createMaterial(actorId: number, id: number, data: MaterialInput) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, id);
       const material = serializeMaterial(
@@ -195,6 +192,68 @@ export class ProductionOrdersService {
       });
       return material;
     });
+  }
+
+  async importMaterials(
+    actorId: number,
+    id: number,
+    materials: readonly MaterialInput[],
+    fingerprint: string,
+  ) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const order = await this.lockOrder(tx, id);
+        const previous = await tx.auditLogs.findFirst({
+          where: {
+            entity_type: 'production_order_materials',
+            entity_id: String(id),
+            action: 'CREATE',
+            new_values: { path: '$.workbook_fingerprint', equals: fingerprint },
+          },
+          select: { id: true },
+        });
+        if (previous) {
+          return { materialCount: materials.length, alreadyImported: true };
+        }
+        const materialCount = await this.insertWorkbookMaterials(
+          tx,
+          actorId,
+          order,
+          materials,
+          { workbook_fingerprint: fingerprint },
+        );
+        return { materialCount, alreadyImported: false };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
+  private async insertWorkbookMaterials(
+    tx: Prisma.TransactionClient,
+    actorId: number,
+    order: Order,
+    materials: readonly MaterialInput[],
+    auditDetails?: Prisma.InputJsonObject,
+  ) {
+    const { count } = await tx.productionOrderMaterials.createMany({
+      data: materials.map((material) => ({
+        ...material,
+        production_order_id: order.id,
+      })),
+    });
+    await writeAuditLog(tx, {
+      actorId,
+      entityType: 'production_order_materials',
+      entityId: order.id,
+      entityName: order.batch_number,
+      action: 'CREATE',
+      newValues: {
+        ...auditDetails,
+        production_order_id: order.id,
+        material_count: count,
+      },
+    });
+    return count;
   }
 
   async previewWorkbook(workbook: ProductionOrderWorkbook) {
@@ -251,24 +310,13 @@ export class ProductionOrdersService {
             newValues: auditValues(saved),
           });
         }
-        await tx.productionOrderMaterials.createMany({
-          data: materials.map((material) => ({
-            ...material,
-            production_order_id: saved.id,
-          })),
-        });
-        await writeAuditLog(tx, {
+        const materialCount = await this.insertWorkbookMaterials(
+          tx,
           actorId,
-          entityType: 'production_order_materials',
-          entityId: saved.id,
-          entityName: saved.batch_number,
-          action: 'CREATE',
-          newValues: {
-            production_order_id: saved.id,
-            material_count: materials.length,
-          },
-        });
-        return { id: saved.id, materialCount: materials.length };
+          saved,
+          materials,
+        );
+        return { id: saved.id, materialCount };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );

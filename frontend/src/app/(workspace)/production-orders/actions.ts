@@ -110,6 +110,37 @@ export async function addProductionOrderMaterial(id: number, data: FormData) {
   return "";
 }
 
+const materialsImportResult = z.object({
+  materialCount: z.number().int().positive(),
+  alreadyImported: z.boolean(),
+});
+
+export async function importProductionOrderMaterials(id: number, data: FormData) {
+  if (!z.int32().positive().safeParse(id).success) {
+    return { error: "Lệnh sản xuất không hợp lệ." };
+  }
+  const file = data.get("file");
+  if (!(file instanceof File) || !file.size || file.size > 2 * 1024 * 1024 || !/\.xlsx$/i.test(file.name)) {
+    return { error: "Vui lòng chọn một tệp Excel .xlsx tối đa 2 MB." };
+  }
+  const upload = new FormData();
+  upload.set("file", file);
+  const response = await fetchProductionOrders(`/${id}/materials/import`, {
+    method: "POST",
+    body: upload,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body: unknown = await response?.json().catch(() => null);
+  if (response?.status === 404) return { error: "Lệnh sản xuất này không còn tồn tại." };
+  if (!response?.ok) {
+    return { error: readImportError(response, body, "Không thể nhập phiếu cân. Vui lòng thử lại.") };
+  }
+  const result = materialsImportResult.safeParse(body);
+  if (!result.success) return { error: "Không thể xác nhận kết quả nhập phiếu cân." };
+  refresh();
+  return { result: result.data };
+}
+
 const weighingPhotoIds = z.tuple([z.int32().positive(), z.int32().positive()]);
 
 export async function listWeighingPhotos(orderId: number, materialId: number) {

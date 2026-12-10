@@ -48,7 +48,7 @@ function cellValue(cell: Cell): CellValue {
   return value;
 }
 
-function cellText(cell: Cell) {
+export function cellText(cell: Cell) {
   const value = cellValue(cell);
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value.normalize().trim();
@@ -73,7 +73,7 @@ function materialCell(row: Row, column: number) {
   return cell.master.col === cell.col ? cell.master : null;
 }
 
-function quantityText(cell: Cell) {
+export function quantityText(cell: Cell) {
   const value = cellValue(cell);
   if (value == null) return null;
   if (typeof value === 'number') return new Prisma.Decimal(value).toFixed();
@@ -84,7 +84,7 @@ function quantityText(cell: Cell) {
   return text;
 }
 
-function dateText(value: CellValue, date1904: boolean) {
+export function dateText(value: CellValue, date1904: boolean) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (
     typeof value === 'number' &&

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   Body,
@@ -44,6 +45,12 @@ import {
   productionOrderPageSize,
 } from './production-orders.service';
 import { WeighingReportService } from './weighing-report.service';
+import {
+  createWeighingWorkbook,
+  readWeighingWorkbook,
+  weighingWorkbookFilename,
+  weighingWorkbookMime,
+} from './weighing-workbook';
 
 const pageSchema = z.coerce
   .number()
@@ -136,6 +143,68 @@ export class ProductionOrdersController {
   ) {
     await this.auth.getSessionUser(authorization);
     return this.orders.listMaterials(parseOrderId(id));
+  }
+
+  @Get(':id/materials/template')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Tải biểu mẫu Excel phiếu cân' })
+  @ApiProduces(weighingWorkbookMime)
+  async downloadMaterialsTemplate(
+    @Param('id') id: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.auth.getSessionUser(authorization);
+    await this.orders.get(parseOrderId(id));
+    const buffer = await createWeighingWorkbook();
+    return new StreamableFile(Buffer.from(buffer), {
+      type: weighingWorkbookMime,
+      disposition: `attachment; filename="${weighingWorkbookFilename}"`,
+    });
+  }
+
+  @Post(':id/materials/import')
+  @ApiOperation({ summary: 'Thêm nguyên liệu vào phiếu cân từ Excel' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: maxProductionOrderWorkbookBytes + 1,
+        files: 1,
+        fields: 0,
+      },
+    }),
+  )
+  async importMaterials(
+    @Param('id') id: string,
+    @Headers('authorization') authorization: string | undefined,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const orderId = parseOrderId(id);
+    if (
+      !file?.size ||
+      file.size > maxProductionOrderWorkbookBytes ||
+      !/\.xlsx$/i.test(file.originalname)
+    ) {
+      throw new BadRequestException(
+        'Vui lòng chọn một tệp Excel .xlsx tối đa 2 MB.',
+      );
+    }
+    const materials = await readWeighingWorkbook(file.buffer);
+    const fingerprint = createHash('sha256').update(file.buffer).digest('hex');
+    return this.orders.importMaterials(
+      actorId,
+      orderId,
+      materials,
+      fingerprint,
+    );
   }
 
   @Post(':id/materials')

@@ -80,7 +80,7 @@ export function productionOrdersHref(page: number, id?: number, view?: "new" | "
 
 type PhotoSizeQuery = "" | "?size=thumbnail";
 type MixingRecordPath = `/${number}/mixing-records${"" | `/${number}` | `/${number}/complete` | `/${number}/steps/${number}/photos/${number}${PhotoSizeQuery}`}`;
-type ProductionOrderPath = "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/weighing-report.pdf` | `/${number}/materials` | `/${number}/materials/${number}/photos` | `/${number}/materials/${number}/photos/${number}${PhotoSizeQuery}` | `/${number}/hygiene-checks` | `/${number}/hygiene-checks/${number}/photos/${number}${PhotoSizeQuery}` | MixingRecordPath;
+type ProductionOrderPath = "" | "/import" | "/import/preview" | `?${string}` | `/${number}` | `/${number}/weighing-report.pdf` | `/${number}/materials${"" | "/template" | "/import"}` | `/${number}/materials/${number}/photos` | `/${number}/materials/${number}/photos/${number}${PhotoSizeQuery}` | `/${number}/hygiene-checks` | `/${number}/hygiene-checks/${number}/photos/${number}${PhotoSizeQuery}` | MixingRecordPath;
 
 export async function fetchProductionOrders(path: ProductionOrderPath, init?: RequestInit) {
   const token = (await cookies()).get(accessTokenCookie)?.value;

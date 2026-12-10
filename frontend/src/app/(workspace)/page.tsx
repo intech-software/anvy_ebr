@@ -13,6 +13,7 @@ import {
 } from "@/lib/production-orders";
 import { searchOrderProducts } from "./production-orders/actions";
 import { MaterialDialog } from "./production-orders/material-dialog";
+import { WeighingImportMenu } from "./production-orders/weighing-import-menu";
 import { MixingRecordDetail, MixingRecordsPanel } from "./production-orders/mixing-records-panel";
 import { HygieneCheckDetail, HygieneCheckDialog, InlineHygieneChecks } from "./production-orders/hygiene-checks";
 import { formatBatchSize, MaterialsTable, OrderDate } from "./production-orders/materials-table";
@@ -324,14 +325,15 @@ function OrderMaterials({ order, materials, closeHref }: {
           </div>
           {closeHref && <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>}
         </div>
-        {closeHref && (
-          <div className="flex items-center gap-2">
-            <MaterialDialog orderId={order.id} />
+        <div className="flex items-center gap-2">
+          {closeHref && <MaterialDialog orderId={order.id} />}
+          <WeighingImportMenu key={order.id} orderId={order.id} />
+          {closeHref && (
             <Link href={closeHref} aria-label="Đóng phiếu cân" title="Đóng phiếu cân" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
               <X aria-hidden="true" size={16} />
             </Link>
-          </div>
-        )}
+          )}
+        </div>
       </header>
       {!materials?.length ? (
         <p role={materials ? undefined : "alert"} className="mt-4 rounded-sm border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-600">
