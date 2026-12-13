@@ -2,12 +2,12 @@ import { Readable } from 'node:stream';
 import { BadRequestException } from '@nestjs/common';
 import { Workbook } from 'exceljs';
 import { z } from 'zod';
-import { materialSchema } from './production-order-input.schema';
 import {
   cellText,
   dateText,
   maxMaterialRows,
   quantityText,
+  workbookMaterialSchema,
 } from './production-order-workbook';
 
 export const weighingWorkbookFilename = 'mau-phieu-can.xlsx';
@@ -64,11 +64,23 @@ export async function readWeighingWorkbook(buffer: Buffer) {
       'Tiêu đề cột không khớp với mẫu Excel phiếu cân.',
     );
   }
-  const materials: z.output<typeof materialSchema>[] = [];
+  const materials: z.output<typeof workbookMaterialSchema>[] = [];
+  const quantityOwners = new Map<string, (typeof materials)[number]>();
   sheet.eachRow((row, number) => {
-    let hasData = false;
+    let hasOwnData = false;
     row.eachCell((cell, column) => {
-      const value = cell.value;
+      const master = cell.master;
+      if (
+        cell.isMerged &&
+        (number === 1 ||
+          master.col !== cell.col ||
+          (column !== 1 && column !== 3))
+      ) {
+        throw new BadRequestException(
+          `Ô ${cell.address} không hợp lệ. Chỉ được gộp dọc các ô dữ liệu trong cột Tên nguyên liệu và Số lượng thực xuất.`,
+        );
+      }
+      const value = master.value;
       if (value == null || (typeof value === 'string' && !value.trim())) return;
       if (column > columns.length) {
         throw new BadRequestException(
@@ -76,26 +88,27 @@ export async function readWeighingWorkbook(buffer: Buffer) {
         );
       }
       if (
-        cell.isMerged ||
-        (typeof value === 'object' &&
-          ('formula' in value || 'sharedFormula' in value))
+        typeof value === 'object' &&
+        ('formula' in value || 'sharedFormula' in value)
       ) {
         throw new BadRequestException(
-          `Ô ${cell.address} phải chứa giá trị trực tiếp và không được gộp ô.`,
+          `Ô ${master.address} phải chứa giá trị trực tiếp.`,
         );
       }
-      hasData = true;
+      hasOwnData ||= master.address === cell.address;
     });
-    if (number === 1 || !hasData) return;
+    if (number === 1 || !hasOwnData) return;
     if (materials.length >= maxMaterialRows) {
       throw new BadRequestException(
         `Mỗi tệp chỉ được nhập tối đa ${maxMaterialRows} dòng nguyên liệu.`,
       );
     }
-    const material = materialSchema.safeParse({
-      material_name: cellText(row.getCell(1)),
+    const quantityCell = row.getCell(3).master;
+    const quantityOwner = quantityOwners.get(quantityCell.address);
+    const material = workbookMaterialSchema.safeParse({
+      material_name: cellText(row.getCell(1).master),
       batch_number: cellText(row.getCell(2)),
-      actual_export_quantity: quantityText(row.getCell(3)),
+      actual_export_quantity: quantityOwner ? null : quantityText(quantityCell),
       unit: cellText(row.getCell(4)),
       expiry_date: dateText(
         row.getCell(5).value,
@@ -113,6 +126,12 @@ export async function readWeighingWorkbook(buffer: Buffer) {
       );
     }
     materials.push(material.data);
+    if (quantityOwner) quantityOwner.actual_export_rows += 1;
+    else if (
+      quantityCell.isMerged &&
+      material.data.actual_export_quantity != null
+    )
+      quantityOwners.set(quantityCell.address, material.data);
   });
   if (!materials.length) {
     throw new BadRequestException('Tệp Excel chưa có dòng nguyên liệu nào.');

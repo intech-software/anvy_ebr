@@ -63,7 +63,7 @@ function WeighingImportDialog({ orderId, onClose, restoreFocus }: {
           onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
           <Dialog.Title className="text-lg font-semibold">Tải biểu mẫu phiếu cân lên</Dialog.Title>
           <Dialog.Description className="mt-2 text-sm text-gray-600">
-            Chọn tệp .xlsx theo mẫu, tối đa 500 dòng và 2 MB. Điền tên nguyên liệu và ghi hạn sử dụng theo dạng ngày/tháng/năm nếu có.
+            Chọn tệp .xlsx theo mẫu, tối đa 500 dòng và 2 MB. Có thể gộp dọc ô Tên nguyên liệu và Số lượng thực xuất. Ghi hạn sử dụng theo dạng ngày/tháng/năm nếu có.
           </Dialog.Description>
           <form action={submit} className="mt-4 space-y-4">
             {state?.result ? (
