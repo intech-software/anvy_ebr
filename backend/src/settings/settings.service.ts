@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -14,7 +15,6 @@ import {
   getAssignedAccess,
   userAccessSelect,
 } from '../access-control/access-control.service';
-import { rolePermissions } from '../access-control/role-permissions';
 import {
   isRetiredUserPermission,
   userManagementPermissionNames,
@@ -37,6 +37,12 @@ const userProfileSelect = {
   position: true,
   department: true,
 } satisfies Prisma.UsersSelect;
+
+const roleDetailsSelect = {
+  id: true,
+  name: true,
+  description: true,
+} satisfies Prisma.RolesSelect;
 
 function canManageUser(
   actorPermissions: Set<string>,
@@ -67,11 +73,17 @@ export class SettingsService {
     if (!access) throw new UnauthorizedException();
 
     const canReadAll = access.permissions.has(userPermissions.list);
-    const users = await this.prisma.users.findMany({
-      where: canReadAll ? undefined : { id: actorId },
-      orderBy: { username: 'asc' },
-      select: { ...userProfileSelect, ...userAccessSelect },
-    });
+    const [users, roles] = await Promise.all([
+      this.prisma.users.findMany({
+        where: canReadAll ? undefined : { id: actorId },
+        orderBy: { username: 'asc' },
+        select: { ...userProfileSelect, avatar: true, ...userAccessSelect },
+      }),
+      this.prisma.roles.findMany({
+        orderBy: { name: 'asc' },
+        select: roleDetailsSelect,
+      }),
+    ]);
     return {
       users: users.map(({ userRoles, ...profile }) => {
         const manage = canManageUser(
@@ -80,29 +92,23 @@ export class SettingsService {
         );
         return {
           ...profile,
+          roles: userRoles.map(({ role: { id, name } }) => ({ id, name })),
           canUpdate: manage,
           canDelete: manage && profile.id !== actorId,
         };
       }),
       canReadAll,
+      assignableRoles: roles,
       // Keep the field for clients that still use it to enable the add button.
       canCreate: true,
     };
   }
 
-  async listRoles(actorId: number) {
-    const access = await this.accessControl.getUserAccess(actorId);
-    if (!access) throw new UnauthorizedException();
-    if (!access.permissions.has(rolePermissions.list)) {
-      throw new ForbiddenException();
-    }
-
+  async listRoles() {
     const roles = await this.prisma.roles.findMany({
       orderBy: { name: 'asc' },
       select: {
-        id: true,
-        name: true,
-        description: true,
+        ...roleDetailsSelect,
         rolePermissions: { select: { permission: { select: { name: true } } } },
       },
     });
@@ -118,13 +124,12 @@ export class SettingsService {
           ...role,
           permissionCount: names.length,
           userPermissions,
-          isUserRole: userPermissions.length === names.length,
         };
       }),
-      canCreate: access.permissions.has(rolePermissions.create),
-      canManageUserPermissions: access.permissions.has(
-        userPermissions.managePermissions,
-      ),
+      canCreate: true,
+      canUpdate: true,
+      canDelete: true,
+      canManageUserPermissions: true,
     };
   }
 
@@ -133,7 +138,7 @@ export class SettingsService {
       return await this.prisma.$transaction(async (tx) => {
         const role = await tx.roles.create({
           data,
-          select: { id: true, name: true, description: true },
+          select: roleDetailsSelect,
         });
         await writeAuditLog(tx, {
           actorId,
@@ -154,6 +159,74 @@ export class SettingsService {
       }
       throw error;
     }
+  }
+
+  async updateRole(
+    actorId: number,
+    id: number,
+    data: z.infer<typeof newRoleSchema>,
+  ) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const before = await this.lockCatalogRole(tx, id);
+        if (
+          before.name === data.name &&
+          before.description === data.description
+        )
+          return before;
+
+        const role = await tx.roles.update({
+          where: { id },
+          data,
+          select: roleDetailsSelect,
+        });
+        await writeAuditLog(tx, {
+          actorId,
+          entityType: 'roles',
+          entityId: id,
+          entityName: role.name,
+          action: 'UPDATE',
+          oldValues: before,
+          newValues: role,
+        });
+        return role;
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Role name already exists');
+      }
+      throw error;
+    }
+  }
+
+  async deleteRole(actorId: number, id: number) {
+    await this.prisma.$transaction(async (tx) => {
+      const role = await this.lockCatalogRole(tx, id);
+      await tx.roles.delete({ where: { id } });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'roles',
+        entityId: id,
+        entityName: role.name,
+        action: 'DELETE',
+        oldValues: role,
+      });
+    });
+  }
+
+  private async lockCatalogRole(tx: Prisma.TransactionClient, id: number) {
+    if (id < 1 || id > 2147483647)
+      throw new NotFoundException('Role not found');
+    const [role] = await tx.$queryRaw<
+      Prisma.RolesGetPayload<{ select: typeof roleDetailsSelect }>[]
+    >`
+      SELECT id, name, description FROM roles WHERE id = ${id} FOR UPDATE
+    `;
+    if (!role) throw new NotFoundException('Role not found');
+    return role;
   }
 
   async createDepartment(
@@ -188,34 +261,52 @@ export class SettingsService {
   }
 
   async createUser(actorId: number, input: z.infer<typeof newUserSchema>) {
-    const { department, password, ...profile } = input;
+    const { department, password, roleIds, ...profile } = input;
+    const loginPassword =
+      password ?? `Aa1!${randomBytes(18).toString('base64url')}`;
     try {
-      const passwordHash = await hash(password, 12);
-      return await this.prisma.$transaction(async (tx) => {
-        const user = await tx.users.create({
-          data: {
-            ...profile,
-            password: passwordHash,
-            departmentObj: { connect: { name: department } },
-          },
-          select: {
-            id: true,
-            username: true,
-            name: true,
-            position: true,
-            department: true,
-          },
-        });
-        await writeAuditLog(tx, {
-          actorId,
-          entityType: 'users',
-          entityId: user.id,
-          entityName: user.name || user.username,
-          action: 'CREATE',
-          newValues: user,
-        });
-        return { username: user.username };
-      });
+      const passwordHash = await hash(loginPassword, 12);
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const roles = await this.getRoleChanges(tx, roleIds);
+          const user = await tx.users.create({
+            data: {
+              ...profile,
+              password: passwordHash,
+              departmentObj: { connect: { name: department } },
+              userRoles: roles?.added.length
+                ? {
+                    createMany: {
+                      data: roles.added.map((role_id) => ({ role_id })),
+                    },
+                  }
+                : undefined,
+            },
+            select: {
+              id: true,
+              username: true,
+              name: true,
+              position: true,
+              department: true,
+            },
+          });
+          await writeAuditLog(tx, {
+            actorId,
+            entityType: 'users',
+            entityId: user.id,
+            entityName: user.name || user.username,
+            action: 'CREATE',
+            newValues: roles?.added.length
+              ? { ...user, role_ids: roles.added }
+              : user,
+          });
+          return {
+            username: user.username,
+            initialPassword: password === undefined ? loginPassword : undefined,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002')
@@ -234,37 +325,62 @@ export class SettingsService {
     input: z.infer<typeof userProfileSchema>,
   ) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const before = await this.getManageableUser(tx, actorId, id);
-        if (
-          before.username === input.username &&
-          before.name === input.name &&
-          before.email === input.email &&
-          before.position === input.position &&
-          before.department === input.department
-        ) {
-          return { username: before.username };
-        }
-        const { department, ...profile } = input;
-        const after = await tx.users.update({
-          where: { id },
-          data: {
-            ...profile,
-            departmentObj: { connect: { name: department } },
-          },
-          select: userProfileSelect,
-        });
-        await writeAuditLog(tx, {
-          actorId,
-          entityType: 'users',
-          entityId: id,
-          entityName: after.name || after.username,
-          action: 'UPDATE',
-          oldValues: before,
-          newValues: after,
-        });
-        return { username: after.username };
-      });
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const { profile: before, userRoles } = await this.getManageableUser(
+            tx,
+            actorId,
+            id,
+          );
+          const { department, roleIds, ...profile } = input;
+          const currentRoles = userRoles.map(({ role }) => role.id);
+          const roles = await this.getRoleChanges(tx, roleIds, currentRoles);
+          const rolesChanged = !!(roles?.added.length || roles?.removed.length);
+          if (
+            !rolesChanged &&
+            before.username === input.username &&
+            before.name === input.name &&
+            before.email === input.email &&
+            before.position === input.position &&
+            before.department === input.department
+          ) {
+            return { username: before.username };
+          }
+          const after = await tx.users.update({
+            where: { id },
+            data: {
+              ...profile,
+              departmentObj: { connect: { name: department } },
+              userRoles:
+                rolesChanged && roles
+                  ? {
+                      deleteMany: { role_id: { in: roles.removed } },
+                      createMany: roles.added.length
+                        ? { data: roles.added.map((role_id) => ({ role_id })) }
+                        : undefined,
+                    }
+                  : undefined,
+            },
+            select: userProfileSelect,
+          });
+          await writeAuditLog(tx, {
+            actorId,
+            entityType: 'users',
+            entityId: id,
+            entityName: after.name || after.username,
+            action: 'UPDATE',
+            oldValues: rolesChanged
+              ? { ...before, role_ids: currentRoles }
+              : before,
+            newValues:
+              rolesChanged && roles
+                ? { ...after, role_ids: roles.next }
+                : after,
+          });
+          return { username: after.username };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002')
@@ -281,7 +397,11 @@ export class SettingsService {
     if (actorId === id)
       throw new ForbiddenException('Cannot delete your own account');
     await this.prisma.$transaction(async (tx) => {
-      const user = await this.getManageableUser(tx, actorId, id);
+      const { profile: user, userRoles } = await this.getManageableUser(
+        tx,
+        actorId,
+        id,
+      );
       await tx.users.delete({ where: { id } });
       await writeAuditLog(tx, {
         actorId,
@@ -289,9 +409,35 @@ export class SettingsService {
         entityId: id,
         entityName: user.name || user.username,
         action: 'DELETE',
-        oldValues: user,
+        oldValues: { ...user, role_ids: userRoles.map(({ role }) => role.id) },
       });
     });
+  }
+
+  private async getRoleChanges(
+    tx: Prisma.TransactionClient,
+    requested: number[] | undefined,
+    current: number[] = [],
+  ) {
+    if (requested === undefined) return;
+
+    const ids = [...new Set([...current, ...requested])].sort((a, b) => a - b);
+    if (!ids.length) return;
+    const roles = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM roles WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE
+    `;
+    const existing = new Set(roles.map(({ id }) => id));
+    const selected = new Set(requested);
+    if (requested.some((id) => !existing.has(id))) {
+      throw new BadRequestException('Role does not exist');
+    }
+    const added = [...selected].filter((id) => !current.includes(id));
+    const removed = current.filter((id) => !selected.has(id));
+    return {
+      added,
+      removed,
+      next: [...selected],
+    };
   }
 
   private async getManageableUser(
@@ -324,7 +470,10 @@ export class SettingsService {
         'Cannot manage a user with higher permissions',
       );
     }
-    const { userRoles: _roles, ...profile } = target;
-    return profile;
+    const { userRoles, ...profile } = target;
+    return {
+      profile,
+      userRoles,
+    };
   }
 }

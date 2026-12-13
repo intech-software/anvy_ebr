@@ -1,8 +1,8 @@
-import { Building2, ShieldCheck, UsersRound } from "lucide-react";
-import Link from "next/link";
-import { addDepartment, addRole } from "./actions";
-import { DepartmentFields, RoleFields } from "./forms";
-import { RolePermissionsPanel } from "./role-permissions-panel";
+import { menuKeyword, menuSearch } from "@/lib/menu-search";
+import { resolveSettingsSection } from "@/lib/settings-navigation";
+import { addDepartment } from "./actions";
+import { DepartmentFields } from "./forms";
+import { RolesPanel } from "./roles-panel";
 import {
   fetchSettings, settingsRolesSchema, settingsSchema, settingsUsersSchema,
   type SettingsData, type SettingsRolesData, type SettingsUsersData,
@@ -10,19 +10,13 @@ import {
 import { SettingsCatalog } from "./settings-catalog";
 import { UsersPanel } from "./users-panel";
 
-const sections = [
-  { key: "users", label: "Người dùng", description: "Quản lý tài khoản người dùng.", icon: UsersRound },
-  { key: "departments", label: "Phòng ban", description: "Quản lý danh mục phòng ban.", icon: Building2 },
-  { key: "roles", label: "Vai trò", description: "Quản lý danh mục vai trò.", icon: ShieldCheck },
-] as const;
-
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string | string[] }>;
+  searchParams: Promise<{ section?: string | string[]; user?: string | string[]; role?: string | string[]; q?: string | string[] }>;
 }) {
-  const { section } = await searchParams;
-  const active = sections.find(({ key }) => key === section)?.key ?? "users";
+  const { section, user, role, q } = await searchParams;
+  const active = resolveSettingsSection(section).key;
   const [response, usersResponse, rolesResponse] = await Promise.all([
     active === "roles" ? null : fetchSettings(),
     active === "users" ? fetchSettings("/users") : null,
@@ -39,13 +33,14 @@ export default async function SettingsPage({
   );
 
   return (
-    <section className="m-2 flex min-h-[calc(100%_-_1rem)] flex-col gap-3 rounded-lg bg-white p-3 shadow-sm">
-      <h1 className="sr-only">Cài đặt</h1>
+    <section className={active === "departments" ? "m-2 min-h-[calc(100%_-_1rem)] rounded-lg bg-white p-3 shadow-sm" : "m-2 h-[calc(100%_-_1rem)] min-h-0"}>
       <SettingsContent
         departments={settings.data?.departments ?? null}
         userList={userList.data}
         roleList={roleList.data}
-        rolesForbidden={rolesResponse?.status === 403}
+        selectedUser={typeof user === "string" ? user : undefined}
+        selectedRole={typeof role === "string" ? role : undefined}
+        keyword={menuKeyword(Array.isArray(q) ? q[0] : q, menuSearch["/setting"].limit)}
         active={active}
       />
     </section>
@@ -53,33 +48,19 @@ export default async function SettingsPage({
 }
 
 function SettingsContent({
-  departments, userList, roleList, rolesForbidden, active,
+  departments, userList, roleList, selectedUser, selectedRole, keyword, active,
 }: {
   departments: SettingsData["departments"] | null;
   userList: SettingsUsersData | undefined;
   roleList: SettingsRolesData | undefined;
-  rolesForbidden: boolean;
-  active: (typeof sections)[number]["key"];
+  selectedUser?: string;
+  selectedRole?: string;
+  keyword: string;
+  active: ReturnType<typeof resolveSettingsSection>["key"];
 }) {
   return (
-    <div className="grid flex-1 gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
-      <nav aria-label="Các mục cài đặt" className="space-y-1 rounded-md border border-gray-200 bg-gray-50 p-2">
-        {sections.map(({ key, label, description, icon: Icon }) => (
-          <Link
-            key={key}
-            href={`/setting?section=${key}`}
-            aria-current={active === key ? "page" : undefined}
-            className={`flex items-start gap-3 rounded-md p-3 ${active === key ? "bg-white shadow-sm ring-1 ring-blue-100" : "hover:bg-white"}`}
-          >
-            <Icon aria-hidden="true" size={20} className={`mt-0.5 shrink-0 ${active === key ? "text-blue-600" : "text-gray-500"}`} />
-            <span>
-              <span className="block text-sm font-semibold">{label}</span>
-              <span className="mt-0.5 block text-xs leading-5 text-gray-600">{description}</span>
-            </span>
-          </Link>
-        ))}
-      </nav>
-      {active === "roles" && <RolesPanel data={roleList} forbidden={rolesForbidden} />}
+    <>
+      {active === "roles" && <RolesPanel data={roleList} keyword={keyword} selectedId={selectedRole} />}
       {active === "departments" && (
         <SettingsCatalog
           key="departments"
@@ -87,58 +68,13 @@ function SettingsContent({
           rows={departments}
           rowKey="name"
           columns={[{ key: "name", label: "Tên phòng ban", width: "40%" }, { key: "description", label: "Mô tả" }]}
-          searchPlaceholder="Tìm theo tên hoặc mô tả"
+          keyword={keyword}
           addAction={addDepartment}
         >
           <DepartmentFields />
         </SettingsCatalog>
       )}
-      {active === "users" && (
-        <UsersPanel users={userList} departments={departments} />
-      )}
-    </div>
-  );
-}
-
-function RolesPanel({ data, forbidden }: { data: SettingsRolesData | undefined; forbidden: boolean }) {
-  if (forbidden) {
-    return (
-      <section className="min-w-0 rounded-lg border border-gray-200 bg-white p-4" aria-labelledby="roles-title">
-        <h2 id="roles-title" className="text-xl font-semibold">Vai trò</h2>
-        <p role="status" className="mt-3 text-sm text-gray-600">
-          Cần quyền <code>roles.list</code> để xem danh sách vai trò.
-        </p>
-      </section>
-    );
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <SettingsCatalog
-        title="Vai trò"
-        rows={data?.roles.map((role) => ({
-          name: role.name,
-          description: role.description,
-          permissions: String(role.permissionCount),
-        })) ?? null}
-        rowKey="name"
-        columns={[
-          { key: "name", label: "Tên vai trò", width: "34%" },
-          { key: "description", label: "Mô tả" },
-          { key: "permissions", label: "Số quyền", width: "6rem" },
-        ]}
-        searchPlaceholder="Tìm theo tên hoặc mô tả vai trò"
-        addAction={addRole}
-        addDisabled={!data?.canCreate}
-        notice={data?.canCreate === false && (
-          <p className="mb-3 text-sm text-gray-600">
-            Cần quyền <code>roles.create</code> để thêm vai trò.
-          </p>
-        )}
-      >
-        <RoleFields />
-      </SettingsCatalog>
-      {data && <RolePermissionsPanel data={data} />}
-    </div>
+      {active === "users" && <UsersPanel users={userList} departments={departments} keyword={keyword} selectedId={selectedUser} />}
+    </>
   );
 }

@@ -7,9 +7,10 @@ import { useSWRConfig } from "swr";
 import { Input } from "@/components/ui/input";
 import { menuKeyword, menuSearch, type SearchableMenu } from "@/lib/menu-search";
 
-export function MenuSearchInput({ path, onKeyword }: {
+export function MenuSearchInput({ path, onKeyword, placeholder = "Tìm kiếm" }: {
   path: SearchableMenu;
-  onKeyword: (path: SearchableMenu, keyword: string) => void;
+  onKeyword?: (path: SearchableMenu, keyword: string) => void;
+  placeholder?: string;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -28,7 +29,7 @@ export function MenuSearchInput({ path, onKeyword }: {
   }
 
   useEffect(() => {
-    onKeyword(path, keyword);
+    onKeyword?.(path, keyword);
   }, [keyword, onKeyword, path]);
 
   const search = useCallback((value: string) => {
@@ -36,6 +37,10 @@ export function MenuSearchInput({ path, onKeyword }: {
     if (value) next.set(parameter, value);
     else next.delete(parameter);
     next.delete("page");
+    if (path === "/setting") {
+      next.delete("user");
+      next.delete("role");
+    }
     setSubmitted(value);
     router.replace(next.size ? `${path}?${next}` : path, { scroll: false });
   }, [parameter, params, path, router]);
@@ -52,7 +57,7 @@ export function MenuSearchInput({ path, onKeyword }: {
       onSubmit={(event) => {
         event.preventDefault();
         const value = menuKeyword(draft, limit);
-        if (value !== keyword) {
+        if (value !== keyword || (path === "/setting" && (params.has("user") || params.has("role")))) {
           search(value);
         } else if (path === "/connection-history") {
           void mutate((key) => typeof key === "string" && key.startsWith("/api/connection-history?")).catch(() => null);
@@ -62,7 +67,7 @@ export function MenuSearchInput({ path, onKeyword }: {
         input.current?.focus();
       }}
     >
-      <Input ref={input} type="text" aria-label="Tìm kiếm" placeholder="Tìm kiếm" maxLength={limit}
+      <Input ref={input} type="text" aria-label={placeholder} placeholder={placeholder} maxLength={limit}
         value={draft} onChange={(event) => setDraft(event.target.value)}
         className="size-full min-w-0 rounded-full border-gray-200 pl-3 pr-9 text-transparent placeholder:text-transparent focus-visible:border-blue-600 focus-visible:ring-0 group-focus-within:text-gray-900 group-focus-within:placeholder:text-gray-500 md:text-gray-900 md:placeholder:text-gray-500"
       />

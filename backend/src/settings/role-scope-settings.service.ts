@@ -1,8 +1,4 @@
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   isRetiredUserPermission,
@@ -19,7 +15,11 @@ const allowedPermissions: ReadonlySet<string> = new Set(
 export class RoleScopeSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async updatePermissions(actorId: number, roleId: number, requested: string[]) {
+  async updatePermissions(
+    actorId: number,
+    roleId: number,
+    requested: string[],
+  ) {
     await this.prisma.$transaction(async (tx) => {
       const role = await this.lockRole(tx, roleId);
       const previous = role.permissions.filter((name) =>
@@ -64,22 +64,20 @@ export class RoleScopeSettingsService {
   async setAssignment(
     actorId: number,
     roleId: number,
-    username: string,
+    userIdOrUsername: number | string,
     assigned: boolean,
   ) {
     await this.prisma.$transaction(async (tx) => {
-      const role = await this.lockRole(tx, roleId);
-      if (!role.permissions.every((name) => allowedPermissions.has(name))) {
-        throw new ForbiddenException(
-          'Role has permissions outside the selected scope',
-        );
-      }
-      const user = await tx.users.findUnique({
-        where: { username },
-        select: { id: true, name: true, username: true },
-      });
+      const matchUser =
+        typeof userIdOrUsername === 'number'
+          ? Prisma.sql`id = ${userIdOrUsername}`
+          : Prisma.sql`username = ${userIdOrUsername}`;
+      const [user] = await tx.$queryRaw<
+        { id: number; name: string | null; username: string }[]
+      >`SELECT id, name, username FROM users WHERE ${matchUser} FOR UPDATE`;
       if (!user) throw new NotFoundException('User not found');
 
+      const role = await this.lockRole(tx, roleId);
       const assignment = { role_id: roleId, user_id: user.id };
       const result = assigned
         ? await tx.userRoles.createMany({

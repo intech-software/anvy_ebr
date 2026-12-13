@@ -1,20 +1,21 @@
 "use client";
 
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Bell, Boxes, ClipboardList, History, Info, LogOut, Settings, Unplug, User } from "lucide-react";
+import { Bell, Boxes, ClipboardList, History, House, Info, LogOut, Settings, Unplug, User, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useState, type ReactNode } from "react";
 import { MdDehaze } from "react-icons/md";
 import { UserAvatar } from "@/components/user-avatar";
 import type { SessionUser } from "@/lib/auth";
 import { isSearchableMenu, menuSearch, type SearchableMenu } from "@/lib/menu-search";
+import { resolveSettingsSection, settingsSections } from "@/lib/settings-navigation";
 import { version } from "../../package.json";
 import { logout } from "./home-actions";
 import { MenuSearchInput } from "./menu-search-input";
 
-const sections = [
+const workspaceSections = [
   { name: "Danh sách lô", icon: Boxes, href: "/" },
   { name: "Danh mục hàng hoá", icon: ClipboardList, href: "/items" },
   { name: "Lịch sử kết nối", icon: Unplug, href: "/connection-history" },
@@ -29,6 +30,7 @@ const dropdownPanel =
 
 export function HomeShell({ user, children }: { user: SessionUser; children: ReactNode }) {
   const pathname = usePathname();
+  const inSettings = pathname === "/setting";
   const [desktopOpen, setDesktopOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [keywords, setKeywords] = useState<Partial<Record<SearchableMenu, string>>>({});
@@ -37,6 +39,7 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
   }, []);
   const displayName = user.name ?? user.username;
   const subtitle = [user.position, user.department].filter(Boolean).join(" · ");
+  const closeMobileMenu = () => setMobileOpen(false);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -62,18 +65,18 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
           >
             <MdDehaze size={22} />
           </button>
-          <Image
-            src="/brand/logo_anvy.svg"
-            alt="Logo Anvy"
-            width={470}
-            height={568}
-            className="h-5 w-auto"
-          />
-          <h1 className="hidden text-xl md:block">HỒ SƠ LÔ</h1>
+          <Link href="/" aria-label="Trang chủ" title="Trang chủ" onClick={closeMobileMenu} className="shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+            <Image src="/brand/logo_anvy.svg" alt="Logo Anvy" width={470} height={568} className="h-5 w-auto" />
+          </Link>
+          <h1 className={inSettings ? "sr-only text-xl md:not-sr-only" : "hidden text-xl md:block"}>{inSettings ? "CÀI ĐẶT" : "HỒ SƠ LÔ"}</h1>
         </div>
 
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-          {isSearchableMenu(pathname) && (
+          {inSettings ? (
+            <Suspense>
+              <SettingsSearch />
+            </Suspense>
+          ) : isSearchableMenu(pathname) && (
             <Suspense>
               <MenuSearchInput key={pathname} path={pathname} onKeyword={rememberKeyword} />
             </Suspense>
@@ -112,11 +115,12 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
               <Dropdown.Content align="end" sideOffset={8} className={dropdownPanel}>
                 <Dropdown.Item asChild>
                   <Link
-                    href="/setting"
+                    href={inSettings ? "/" : "/setting"}
+                    onClick={closeMobileMenu}
                     className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 outline-none data-highlighted:bg-blue-50"
                   >
-                    <Settings aria-hidden="true" size={16} />
-                    Cài đặt
+                    {inSettings ? <House aria-hidden="true" size={16} /> : <Settings aria-hidden="true" size={16} />}
+                    {inSettings ? "Về trang chủ" : "Cài đặt"}
                   </Link>
                 </Dropdown.Item>
                 <Dropdown.Item asChild>
@@ -152,31 +156,13 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
           id="home-sidebar"
           className={`absolute inset-y-0 left-0 z-20 flex shrink-0 flex-col overflow-x-hidden overflow-y-auto border-gray-200 bg-white transition-[width,visibility] duration-300 ease-in-out motion-reduce:transition-none md:pointer-events-auto md:visible md:static md:border-r ${mobileOpen ? "visible w-64" : "pointer-events-none invisible w-0"} ${desktopOpen ? "md:w-64" : "md:w-20"}`}
         >
-          <nav aria-label="Nghiệp vụ EBR" className="min-w-64 p-2 md:min-w-0">
-            <ul>
-              {sections.map(({ name, icon: Icon, href }) => {
-                const row = `flex min-h-9 w-full items-center gap-2 overflow-hidden border-b border-gray-200 px-3 py-2 text-left text-sm transition-[padding,background-color,color] duration-300 ease-in-out motion-reduce:transition-none ${desktopOpen ? "" : "md:pl-[22px]"}`;
-                const keyword = isSearchableMenu(href) ? keywords[href] : undefined;
-                const target = keyword && isSearchableMenu(href)
-                  ? `${href}?${new URLSearchParams({ [menuSearch[href].parameter]: keyword })}`
-                  : href;
-                return (
-                  <li key={name}>
-                    <Link
-                      href={target}
-                      aria-current={pathname === href ? "page" : undefined}
-                      title={name}
-                      onClick={() => setMobileOpen(false)}
-                      className={`${row} text-gray-800 hover:bg-blue-50 ${pathname === href ? "bg-blue-100" : ""}`}
-                    >
-                      <Icon aria-hidden="true" className="size-5 shrink-0" />
-                      <span className={`shrink-0 whitespace-nowrap transition-opacity duration-300 ease-in-out motion-reduce:transition-none ${desktopOpen ? "" : "md:opacity-0"}`}>{name}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+          {inSettings ? (
+            <Suspense fallback={<SidebarMenu label="Các mục cài đặt" items={settingsSections} desktopOpen={desktopOpen} onNavigate={closeMobileMenu} />}>
+              <SettingsSidebar desktopOpen={desktopOpen} onNavigate={closeMobileMenu} />
+            </Suspense>
+          ) : (
+            <SidebarMenu label="Nghiệp vụ EBR" items={workspaceSections} activeHref={pathname} desktopOpen={desktopOpen} onNavigate={closeMobileMenu} keywords={keywords} />
+          )}
           <Link
             href="/versions"
             aria-current={pathname === "/versions" ? "page" : undefined}
@@ -192,5 +178,52 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
         </main>
       </div>
     </div>
+  );
+}
+
+type SidebarControls = { desktopOpen: boolean; onNavigate: () => void };
+
+function useActiveSettingsSection() {
+  const sections = useSearchParams().getAll("section");
+  return resolveSettingsSection(sections.length === 1 ? sections[0] : sections);
+}
+
+function SettingsSearch() {
+  const active = useActiveSettingsSection();
+  return <MenuSearchInput key={active.key} path="/setting" placeholder={`Tìm ${active.name.toLocaleLowerCase("vi")}`} />;
+}
+
+function SettingsSidebar(controls: SidebarControls) {
+  const active = useActiveSettingsSection();
+  return <SidebarMenu {...controls} label="Các mục cài đặt" items={settingsSections} activeHref={active.href} />;
+}
+
+function SidebarMenu({ label, items, activeHref, desktopOpen, onNavigate, keywords }: SidebarControls & {
+  label: string;
+  items: readonly { name: string; icon: LucideIcon; href: string }[];
+  activeHref?: string;
+  keywords?: Partial<Record<SearchableMenu, string>>;
+}) {
+  const row = `flex min-h-9 w-full items-center gap-2 overflow-hidden border-b border-gray-200 px-3 py-2 text-left text-sm font-normal text-gray-800 transition-[padding,background-color,color] duration-300 ease-in-out hover:bg-blue-50 motion-reduce:transition-none ${desktopOpen ? "" : "md:pl-[22px]"}`;
+  return (
+    <nav aria-label={label} className="min-w-64 p-2 md:min-w-0">
+      <ul>
+        {items.map(({ name, icon: Icon, href }) => {
+          const keyword = isSearchableMenu(href) ? keywords?.[href] : undefined;
+          const target = keyword && isSearchableMenu(href)
+            ? `${href}?${new URLSearchParams({ [menuSearch[href].parameter]: keyword })}`
+            : href;
+          const active = activeHref === href;
+          return (
+            <li key={href}>
+              <Link href={target} aria-current={active ? "page" : undefined} title={name} onClick={onNavigate} className={`${row} ${active ? "bg-blue-100" : ""}`}>
+                <Icon aria-hidden="true" size={20} strokeWidth={2} className="size-5 shrink-0" />
+                <span className={`shrink-0 whitespace-nowrap transition-opacity duration-300 ease-in-out motion-reduce:transition-none ${desktopOpen ? "" : "md:opacity-0"}`}>{name}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

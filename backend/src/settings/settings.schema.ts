@@ -30,12 +30,13 @@ export const roleUserPermissionsSchema = z
   })
   .strict();
 
-export const scopedRoleAssignmentSchema = z
-  .object({
+export const scopedRoleAssignmentSchema = z.union([
+  z.strictObject({ userId: z.int32().positive(), assigned: z.boolean() }),
+  z.strictObject({
     username: loginSchema.shape.username,
     assigned: z.boolean(),
-  })
-  .strict();
+  }),
+]);
 
 export const userProfileSchema = loginSchema
   .pick({ username: true })
@@ -46,11 +47,12 @@ export const userProfileSchema = loginSchema
     ),
     position: optionalText,
     department: nameField,
+    roleIds: z.array(z.int32().positive()).optional(),
   })
   .strict();
 
 export const newUserSchema = userProfileSchema
   .extend({
-    password: newPasswordSchema,
+    password: newPasswordSchema.optional(),
   })
   .strip();

@@ -13,9 +13,6 @@ import {
   Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { RequirePermissions } from '../access-control/access-control.decorator';
-import { rolePermissions } from '../access-control/role-permissions';
-import { userPermissions } from '../access-control/user-permissions';
 import { AuthService } from '../auth/auth.service';
 import { RoleScopeSettingsService } from './role-scope-settings.service';
 import {
@@ -60,12 +57,11 @@ export class SettingsController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Lấy danh sách vai trò cho trang Cài đặt' })
   async listRoles(@Headers('authorization') authorization?: string) {
-    const actorId = await this.auth.getSessionUserId(authorization);
-    return this.settings.listRoles(actorId);
+    await this.auth.getSessionUserId(authorization);
+    return this.settings.listRoles();
   }
 
   @Post('roles')
-  @RequirePermissions(rolePermissions.create)
   @ApiOperation({ summary: 'Thêm vai trò' })
   @ApiBody({
     schema: {
@@ -87,8 +83,31 @@ export class SettingsController {
     return this.settings.createRole(actorId, data.data);
   }
 
+  @Put('roles/:id')
+  @ApiOperation({ summary: 'Sửa vai trò' })
+  async updateRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const data = newRoleSchema.safeParse(body);
+    if (!data.success) throw new BadRequestException('Invalid role data');
+    return this.settings.updateRole(actorId, id, data.data);
+  }
+
+  @Delete('roles/:id')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Xoá vai trò' })
+  async deleteRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.settings.deleteRole(actorId, id);
+  }
+
   @Put('roles/:id/user-permissions')
-  @RequirePermissions(userPermissions.managePermissions)
   @HttpCode(204)
   @ApiOperation({ summary: 'Cập nhật quyền người dùng của vai trò' })
   async setUserPermissions(
@@ -96,30 +115,33 @@ export class SettingsController {
     @Headers('authorization') authorization: string | undefined,
     @Body() body: unknown,
   ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
     const data = roleUserPermissionsSchema.safeParse(body);
     if (!data.success)
       throw new BadRequestException('Invalid user permissions');
-    const actorId = await this.auth.getSessionUserId(authorization);
-    await this.scopedRoles.updatePermissions(actorId, id, data.data.permissions);
+    await this.scopedRoles.updatePermissions(
+      actorId,
+      id,
+      data.data.permissions,
+    );
   }
 
   @Put('roles/:id/user-assignment')
-  @RequirePermissions(userPermissions.managePermissions)
   @HttpCode(204)
-  @ApiOperation({ summary: 'Gán hoặc gỡ vai trò quản lý người dùng' })
+  @ApiOperation({ summary: 'Gán hoặc gỡ vai trò của người dùng' })
   async setUserRoleAssignment(
     @Param('id', ParseIntPipe) id: number,
     @Headers('authorization') authorization: string | undefined,
     @Body() body: unknown,
   ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
     const data = scopedRoleAssignmentSchema.safeParse(body);
     if (!data.success)
       throw new BadRequestException('Invalid user role assignment');
-    const actorId = await this.auth.getSessionUserId(authorization);
     await this.scopedRoles.setAssignment(
       actorId,
       id,
-      data.data.username,
+      'userId' in data.data ? data.data.userId : data.data.username,
       data.data.assigned,
     );
   }
@@ -147,11 +169,12 @@ export class SettingsController {
   }
 
   @Post('users')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Thêm người dùng' })
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['username', 'password', 'department'],
+      required: ['username', 'department'],
       properties: {
         username: { type: 'string', minLength: 2, maxLength: 50 },
         password: {
@@ -170,6 +193,7 @@ export class SettingsController {
           nullable: true,
         },
         position: { type: 'string', maxLength: 191, nullable: true },
+        roleIds: { type: 'array', items: { type: 'integer', minimum: 1 } },
       },
     },
   })
@@ -201,6 +225,7 @@ export class SettingsController {
           nullable: true,
         },
         position: { type: 'string', maxLength: 191, nullable: true },
+        roleIds: { type: 'array', items: { type: 'integer', minimum: 1 } },
       },
     },
   })

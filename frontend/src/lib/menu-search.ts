@@ -3,6 +3,7 @@ export const menuSearch = {
   "/items": { parameter: "q", limit: 191 },
   "/connection-history": { parameter: "q", limit: 100 },
   "/audit-logs": { parameter: "keyword", limit: 191 },
+  "/setting": { parameter: "q", limit: 191 },
 } as const;
 
 export type SearchableMenu = keyof typeof menuSearch;

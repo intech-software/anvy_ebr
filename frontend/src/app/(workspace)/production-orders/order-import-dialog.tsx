@@ -46,18 +46,20 @@ function OrderImportForm({ onChooseAgain }: { onChooseAgain: () => void }) {
     const error = await confirmProductionOrderImport(previous.preview.token, keyword);
     return { preview: previous.preview, error };
   }, initialState);
-  const description = preview
-    ? preview.order.id === null ? "Kiểm tra thông tin trước khi tạo lệnh sản xuất và Phiếu cân." : null
-    : "Chọn tệp theo mẫu lệnh sản xuất (.xlsx, tối đa 2 MB). Hệ thống lấy thông tin lô và nguyên liệu từ sheet đầu tiên.";
+  const showDescription = preview?.order.id === null;
   return (
     <Dialog.Content
-      {...(!description && { "aria-describedby": undefined })}
+      {...(!showDescription && { "aria-describedby": undefined })}
       className={`fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg ${preview ? "max-w-5xl" : "max-w-lg"}`}
       onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
       onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
     >
       <Dialog.Title className="pr-8 text-lg font-semibold">{preview ? "Xem trước lệnh sản xuất" : "Tải lên lệnh sản xuất"}</Dialog.Title>
-      {description && <Dialog.Description className="mt-2 text-sm text-gray-600">{description}</Dialog.Description>}
+      {showDescription && (
+        <Dialog.Description className="mt-2 text-sm text-gray-600">
+          Kiểm tra thông tin trước khi tạo lệnh sản xuất và Phiếu cân.
+        </Dialog.Description>
+      )}
       <form action={submit} className="mt-4 space-y-4">
         <input type="hidden" name="intent" value={preview ? "confirm" : "preview"} />
         {preview ? <OrderImportPreview data={preview} /> : (

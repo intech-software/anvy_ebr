@@ -23,8 +23,8 @@ function readImportError(response: Response | null, body: unknown, fallback: str
 
 export async function previewProductionOrder(data: FormData): Promise<{ preview: ProductionOrderImportPreview | null; error: string }> {
   const file = data.get("file");
-  if (!(file instanceof File) || !file.size || file.size > 2 * 1024 * 1024 || !/\.xlsx$/i.test(file.name)) {
-    return { preview: null, error: "Vui lòng chọn một tệp Excel .xlsx tối đa 2 MB." };
+  if (!(file instanceof File) || !file.size || file.size > 5 * 1024 * 1024 || !/\.xlsx$/i.test(file.name)) {
+    return { preview: null, error: "Vui lòng chọn một tệp Excel .xlsx tối đa 5 MB." };
   }
   const upload = new FormData();
   upload.set("file", file);

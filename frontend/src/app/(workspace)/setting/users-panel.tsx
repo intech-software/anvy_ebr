@@ -2,12 +2,18 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { SquarePen, Trash2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { AlertDialog } from "radix-ui";
 import { useState, useTransition, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/user-avatar";
+import { settingsDirectoryHref } from "@/lib/settings-navigation";
 import { addUser, deleteUser, updateUser } from "./actions";
 import { UserFields } from "./forms";
 import { SettingsCatalog } from "./settings-catalog";
 import type { SettingsData, SettingsUsersData } from "./settings-api";
+import { SettingsDetailHeader, SettingsDirectory, SettingsDirectoryItem } from "./settings-directory";
+import { UserDetailPanel } from "./user-detail-panel";
 
 type User = SettingsUsersData["users"][number];
 type Departments = SettingsData["departments"];
@@ -17,10 +23,14 @@ const button = "rounded-md px-3 py-2 text-sm font-medium disabled:opacity-50";
 const cancelButton = `${button} border border-gray-200 hover:bg-gray-50`;
 const dialogContent = "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg";
 
-export function UsersPanel({ users, departments }: { users?: SettingsUsersData; departments: Departments | null }) {
-  const canManage = users?.users.some(({ canUpdate, canDelete }) => canUpdate || canDelete);
+export function UsersPanel({ users, departments, keyword, selectedId }: { users?: SettingsUsersData; departments: Departments | null; keyword: string; selectedId?: string }) {
+  const router = useRouter();
+  const [feedback, setFeedback] = useState<{ message: string; id?: number } | null>(null);
+  const assignableRoles = users?.assignableRoles ?? null;
+  const listHref = settingsDirectoryHref("users", keyword);
+  const selected = users?.users.find(({ id }) => String(id) === selectedId);
 
-  return (
+  const list = (
     <SettingsCatalog
       title="Người dùng"
       rows={users?.users ?? null}
@@ -32,15 +42,19 @@ export function UsersPanel({ users, departments }: { users?: SettingsUsersData; 
         { key: "department", label: "Phòng ban" },
         { key: "position", label: "Chức vụ" },
       ]}
-      searchPlaceholder="Tìm theo tên, email hoặc phòng ban"
-      addAction={addUser}
+      keyword={keyword}
+      addAction={(data) => { setFeedback(null); return addUser(data); }}
       addDisabled={!departments?.length}
-      rowActions={canManage ? (user, onSuccess) => (
-        <div className="flex justify-end gap-1">
-          {user.canUpdate && departments && <EditUser user={user} departments={departments} onSuccess={onSuccess} />}
-          {user.canDelete && <DeleteUser user={user} onSuccess={onSuccess} />}
-        </div>
-      ) : undefined}
+      feedback={feedback?.id === undefined ? feedback?.message : undefined}
+      directory={{ href: listHref, renderRow: (user) => (
+        <SettingsDirectoryItem href={settingsDirectoryHref("users", keyword, user.id)} selected={user.id === selected?.id}>
+          <UserAvatar user={user} className="size-9 text-xs" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{user.name || user.username}</span>
+            <span className="mt-0.5 block truncate text-xs text-gray-600">{[user.username, user.position, user.department].filter(Boolean).join(" · ")}</span>
+          </span>
+        </SettingsDirectoryItem>
+      ) }}
       notice={
         <>
           {departments === null ? (
@@ -55,12 +69,33 @@ export function UsersPanel({ users, departments }: { users?: SettingsUsersData; 
         </>
       }
     >
-      <UserFields departments={departments ?? []} />
+      <UserFields departments={departments ?? []} assignableRoles={assignableRoles} />
     </SettingsCatalog>
   );
+
+  return <SettingsDirectory list={list} detail={selectedId ? (
+    <>
+      <SettingsDetailHeader title="Người dùng" item={selected?.username} listHref={listHref}>
+        {selected?.canUpdate && departments && <EditUser key={`edit-${selected.id}`} user={selected} departments={departments} assignableRoles={assignableRoles} onSuccess={(message) => setFeedback({ message, id: selected.id })} />}
+        {selected?.canDelete && <DeleteUser key={`delete-${selected.id}`} user={selected} onSuccess={(message) => {
+          setFeedback({ message });
+          router.replace(listHref, { scroll: false });
+        }} />}
+      </SettingsDetailHeader>
+      <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
+        {feedback?.id !== undefined && feedback.id === selected?.id && <p role="status" className="mx-auto mb-3 max-w-4xl text-sm text-green-700">{feedback.message}</p>}
+        <UserDetailPanel key={selectedId} user={selected} roles={assignableRoles} />
+      </div>
+    </>
+  ) : undefined} />;
 }
 
-function EditUser({ user, departments, onSuccess }: { user: User; departments: Departments; onSuccess: (message: string) => void }) {
+function EditUser({ user, departments, assignableRoles, onSuccess }: {
+  user: User;
+  departments: Departments;
+  assignableRoles: SettingsUsersData["assignableRoles"];
+  onSuccess: (message: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -87,9 +122,10 @@ function EditUser({ user, departments, onSuccess }: { user: User; departments: D
       setOpen(next);
     }}>
       <Dialog.Trigger asChild>
-        <button type="button" aria-label={`Sửa ${user.username}`} title="Sửa người dùng" className={`${iconButton} text-slate-700 hover:bg-gray-100 focus-visible:outline-blue-600`}>
+        <Button type="button" aria-label={`Sửa ${user.username}`} title="Sửa người dùng">
           <SquarePen aria-hidden="true" size={16} />
-        </button>
+          Sửa
+        </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
@@ -98,7 +134,7 @@ function EditUser({ user, departments, onSuccess }: { user: User; departments: D
           <Dialog.Description className="sr-only">Cập nhật thông tin tài khoản {user.username}.</Dialog.Description>
           <form onSubmit={submit} className="space-y-4">
             <fieldset disabled={pending}>
-              <UserFields departments={departments} user={user} />
+              <UserFields departments={departments} assignableRoles={assignableRoles} user={user} />
             </fieldset>
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <div className="flex justify-end gap-2">
@@ -145,16 +181,17 @@ function DeleteUser({ user, onSuccess }: { user: User; onSuccess: (message: stri
       setOpen(next);
     }}>
       <AlertDialog.Trigger asChild>
-        <button type="button" aria-label={`Xoá ${user.username}`} title="Xoá người dùng" className={`${iconButton} text-red-700 hover:bg-red-50 focus-visible:outline-red-600`}>
+        <Button type="button" aria-label={`Xoá ${user.username}`} title="Xoá người dùng" className="bg-red-700 hover:bg-red-800">
           <Trash2 aria-hidden="true" size={16} />
-        </button>
+          Xoá
+        </Button>
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
         <AlertDialog.Content className={`${dialogContent} max-w-md`}>
           <AlertDialog.Title className="text-lg font-semibold">Xoá người dùng</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-sm wrap-anywhere text-gray-600">
-            Tài khoản <strong>{user.username}</strong>, các phiên đăng nhập và lịch sử kết nối của tài khoản sẽ bị xoá.
+            Tài khoản <strong>{user.name ? `${user.name} (${user.username})` : user.username}</strong>, các phiên đăng nhập và lịch sử kết nối của tài khoản sẽ bị xoá.
           </AlertDialog.Description>
           <form onSubmit={submit} className="mt-4 space-y-3">
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

@@ -47,6 +47,7 @@ import {
 import { WeighingReportService } from './weighing-report.service';
 import {
   createWeighingWorkbook,
+  maxWeighingWorkbookBytes,
   readWeighingWorkbook,
   weighingWorkbookFilename,
   weighingWorkbookMime,
@@ -175,7 +176,7 @@ export class ProductionOrdersController {
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
-        fileSize: maxProductionOrderWorkbookBytes + 1,
+        fileSize: maxWeighingWorkbookBytes + 1,
         files: 1,
         fields: 0,
       },
@@ -190,7 +191,7 @@ export class ProductionOrdersController {
     const orderId = parseOrderId(id);
     if (
       !file?.size ||
-      file.size > maxProductionOrderWorkbookBytes ||
+      file.size > maxWeighingWorkbookBytes ||
       !/\.xlsx$/i.test(file.originalname)
     ) {
       throw new BadRequestException(
@@ -263,7 +264,7 @@ export class ProductionOrdersController {
       !/\.xlsx$/i.test(file.originalname)
     ) {
       throw new BadRequestException(
-        'Vui lòng chọn một tệp Excel .xlsx tối đa 2 MB.',
+        'Vui lòng chọn một tệp Excel .xlsx tối đa 5 MB.',
       );
     }
     const workbook = await readProductionOrderWorkbook(file.buffer);

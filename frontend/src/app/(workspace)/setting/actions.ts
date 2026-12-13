@@ -1,64 +1,56 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { z } from "zod";
 import { fetchSettings } from "./settings-api";
 
-export type SettingsFormState = { status: "error" | "success"; message: string };
+export type SettingsFormState =
+  | { status: "error"; message: string }
+  | { status: "success"; message: string; initialPassword?: string };
 
-export async function saveUserRolePermissions(
-  roleId: number,
-  _previous: SettingsFormState | null,
-  formData: FormData,
-): Promise<SettingsFormState> {
-  const response = await fetchSettings(`/roles/${roleId}/user-permissions`, {
-    permissions: formData.getAll("permission"),
-  }, "PUT");
-  if (response?.ok) {
-    refresh();
-    return { status: "success", message: "Đã lưu quyền người dùng." };
-  }
-  if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền cấu hình quyền người dùng." };
-  if (response?.status === 404) return { status: "error", message: "Vai trò không còn tồn tại." };
-  return { status: "error", message: "Không thể lưu quyền người dùng. Vui lòng thử lại." };
+const createdUserSchema = z.object({ initialPassword: z.string().min(1) });
+
+export async function addRole(data: FormData): Promise<SettingsFormState> {
+  return saveRole(data);
 }
 
-export async function saveUserRoleAssignment(
-  roleId: number,
-  _previous: SettingsFormState | null,
-  formData: FormData,
-): Promise<SettingsFormState> {
-  const action = formData.get("assignment");
-  if (action !== "assign" && action !== "remove") {
-    return { status: "error", message: "Vui lòng chọn Gán vai trò hoặc Gỡ vai trò." };
+export async function updateRole(id: number, data: FormData): Promise<SettingsFormState> {
+  return saveRole(data, id);
+}
+
+async function saveRole(data: FormData, id?: number): Promise<SettingsFormState> {
+  const creating = id === undefined;
+  const response = await fetchSettings(creating ? "/roles" : `/roles/${id}`, {
+    name: data.get("name"),
+    description: data.get("description"),
+  }, creating ? "POST" : "PUT");
+  if (response?.ok) {
+    refresh();
+    return { status: "success", message: creating ? "Đã thêm vai trò." : "Đã cập nhật vai trò." };
   }
-  const assigned = action === "assign";
-  const response = await fetchSettings(`/roles/${roleId}/user-assignment`, {
-    username: formData.get("username"),
-    assigned,
-  }, "PUT");
+  if (response?.status === 404) return { status: "error", message: "Vai trò không còn tồn tại." };
+  if (response?.status === 409) return { status: "error", message: "Tên vai trò đã tồn tại." };
+  if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra tên và mô tả vai trò." };
+  return { status: "error", message: "Không thể lưu vai trò. Vui lòng thử lại." };
+}
+
+export async function deleteRole(id: number): Promise<SettingsFormState> {
+  const response = await fetchSettings(`/roles/${id}`, undefined, "DELETE");
+  if (response?.ok || response?.status === 404) {
+    refresh();
+    return { status: "success", message: "Đã xoá vai trò." };
+  }
+  return { status: "error", message: "Không thể xoá vai trò. Vui lòng thử lại." };
+}
+
+export async function setUserRole(userId: number, roleId: number, assigned: boolean): Promise<SettingsFormState> {
+  const response = await fetchSettings(`/roles/${roleId}/user-assignment`, { userId, assigned }, "PUT");
   if (response?.ok) {
     refresh();
     return { status: "success", message: assigned ? "Đã gán vai trò." : "Đã gỡ vai trò." };
   }
-  if (response?.status === 403) return { status: "error", message: "Không có quyền thực hiện thao tác này với vai trò đã chọn." };
-  if (response?.status === 404) return { status: "error", message: "Không tìm thấy tài khoản hoặc vai trò." };
-  if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra tên đăng nhập." };
-  return { status: "error", message: "Không thể lưu thay đổi vai trò. Vui lòng thử lại." };
-}
-
-export async function addRole(data: FormData): Promise<SettingsFormState> {
-  const response = await fetchSettings("/roles", {
-    name: data.get("name"),
-    description: data.get("description"),
-  });
-  if (response?.ok) {
-    refresh();
-    return { status: "success", message: "Đã thêm vai trò." };
-  }
-  if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền thêm vai trò." };
-  if (response?.status === 409) return { status: "error", message: "Tên vai trò đã tồn tại." };
-  if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra tên và mô tả vai trò." };
-  return { status: "error", message: "Không thể thêm vai trò. Vui lòng thử lại." };
+  if (response?.status === 404) return { status: "error", message: "Tài khoản hoặc vai trò không còn tồn tại." };
+  return { status: "error", message: "Không thể cập nhật vai trò. Vui lòng thử lại." };
 }
 
 export async function addDepartment(data: FormData): Promise<SettingsFormState> {
@@ -76,18 +68,16 @@ export async function addDepartment(data: FormData): Promise<SettingsFormState> 
 }
 
 export async function addUser(data: FormData): Promise<SettingsFormState> {
-  const password = data.get("password");
-  if (typeof password !== "string" || password !== data.get("confirmation")) {
-    return { status: "error", message: "Mật khẩu xác nhận không khớp." };
-  }
-
-  const response = await fetchSettings("/users", { ...userProfile(data), password });
+  const response = await fetchSettings("/users", userProfile(data));
   if (response?.ok) {
+    const account = createdUserSchema.safeParse(await response.json().catch(() => null));
     refresh();
-    return { status: "success", message: "Đã tạo tài khoản người dùng." };
+    return account.success
+      ? { status: "success", message: "Đã tạo tài khoản người dùng.", initialPassword: account.data.initialPassword }
+      : { status: "error", message: "Tài khoản đã được tạo nhưng không nhận được mật khẩu đăng nhập." };
   }
   if (response?.status === 409) return { status: "error", message: "Tên đăng nhập hoặc email đã tồn tại." };
-  if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra thông tin người dùng, mật khẩu và phòng ban." };
+  if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra thông tin người dùng, phòng ban và vai trò." };
   return { status: "error", message: "Không thể thêm người dùng. Vui lòng thử lại." };
 }
 
@@ -98,6 +88,7 @@ function userProfile(data: FormData) {
     email: data.get("email"),
     position: data.get("position"),
     department: data.get("department"),
+    roleIds: data.has("editRoles") ? data.getAll("roleId").map(Number) : undefined,
   };
 }
 
@@ -110,7 +101,7 @@ export async function updateUser(id: number, data: FormData): Promise<SettingsFo
   if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền sửa tài khoản này." };
   if (response?.status === 404) return { status: "error", message: "Tài khoản không còn tồn tại." };
   if (response?.status === 409) return { status: "error", message: "Tên đăng nhập hoặc email đã tồn tại." };
-  if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra thông tin người dùng và phòng ban." };
+  if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra thông tin người dùng, phòng ban và vai trò." };
   return { status: "error", message: "Không thể sửa người dùng. Vui lòng thử lại." };
 }
 

@@ -11,9 +11,23 @@ import {
 import { z } from 'zod';
 import { materialSchema, orderSchema } from './production-order-input.schema';
 
-export const maxProductionOrderWorkbookBytes = 2 * 1024 * 1024;
+export const maxProductionOrderWorkbookBytes = 5 * 1024 * 1024;
 export const maxMaterialRows = 500;
 export const workbookMaterialSchema = materialSchema.extend({
+  actual_export_quantity: z
+    .string()
+    .trim()
+    .regex(/^[+-]?\d{1,15}(?:[.,]\d+)?$/)
+    // Match the database scale before previewing or saving the workbook.
+    .transform((quantity) =>
+      new Prisma.Decimal(quantity.replace(',', '.')).toDecimalPlaces(
+        6,
+        Prisma.Decimal.ROUND_HALF_UP,
+      ),
+    )
+    .refine((quantity) => quantity.abs().lessThan('1000000000000000'))
+    .nullable()
+    .optional(),
   actual_export_rows: z.number().int().min(1).max(maxMaterialRows).default(1),
 });
 export const workbookOrderSchema = orderSchema.omit({ item_id: true }).extend({
@@ -73,14 +87,17 @@ function materialCell(row: Row, column: number) {
   return cell.master.col === cell.col ? cell.master : null;
 }
 
-export function quantityText(cell: Cell) {
+export function quantityText(cell: Cell | null) {
+  if (!cell) return '0';
   const value = cellValue(cell);
-  if (value == null) return null;
+  if (value == null) return '0';
   if (typeof value === 'number') return new Prisma.Decimal(value).toFixed();
-  const text = cellText(cell);
-  if (/^[\s—–-]*$/.test(text)) return null;
-  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(text)) return text.replace(/\./g, '');
-  if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(text)) return text.replace(/,/g, '');
+  const text = cellText(cell).replace(/^−/, '-');
+  if (/^[\s—–-]*$/.test(text)) return '0';
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(text))
+    return text.replace(/\./g, '');
+  if (/^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(text))
+    return text.replace(/,/g, '');
   return text;
 }
 
@@ -320,13 +337,12 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
       batch_number: normalizedBatch,
       expiry_date: expiry,
       unit: unitCell ? cellText(unitCell) : null,
-      actual_export_quantity:
-        quantityCell && !owner ? quantityText(quantityCell) : null,
+      actual_export_quantity: owner ? null : quantityText(quantityCell),
     });
     if (!material.success)
       throw new BadRequestException(
         material.error.issues.some(({ path }) => path[0] === 'actual_export_quantity')
-          ? `Kiểm tra số lượng thực xuất ở ô ${quantityCell?.address}. Nhập số không âm, tối đa 6 chữ số thập phân.`
+          ? `Kiểm tra số lượng thực xuất ở ô ${quantityCell?.address}. Nhập một giá trị số có tối đa 15 chữ số ở phần nguyên.`
           : `Kiểm tra thông tin nguyên liệu tại dòng ${number}.`,
       );
     if (materials.length >= maxMaterialRows)

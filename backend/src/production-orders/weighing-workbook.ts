@@ -10,6 +10,7 @@ import {
   workbookMaterialSchema,
 } from './production-order-workbook';
 
+export const maxWeighingWorkbookBytes = 2 * 1024 * 1024;
 export const weighingWorkbookFilename = 'mau-phieu-can.xlsx';
 export const weighingWorkbookMime =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

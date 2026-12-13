@@ -3,17 +3,16 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { isRetiredUserPermission } from './user-permissions';
 
+export const roleAccessSelect = {
+  id: true,
+  name: true,
+  rolePermissions: { select: { permission: { select: { name: true } } } },
+} satisfies Prisma.RolesSelect;
+
 export const userAccessSelect = {
   userRoles: {
     select: {
-      role: {
-        select: {
-          name: true,
-          rolePermissions: {
-            select: { permission: { select: { name: true } } },
-          },
-        },
-      },
+      role: { select: roleAccessSelect },
     },
   },
 } satisfies Prisma.UsersSelect;

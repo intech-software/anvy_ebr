@@ -2,13 +2,14 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchBackend, accessTokenCookie } from "@/lib/auth";
-import { userPermissionOptions } from "./role-permission-options";
 
 export const settingsSchema = z.object({
   departments: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
 });
 
 export type SettingsData = z.infer<typeof settingsSchema>;
+
+const userRoleSchema = z.object({ id: z.number().int().positive(), name: z.string() });
 
 export const settingsUsersSchema = z.object({
   users: z.array(z.object({
@@ -18,10 +19,13 @@ export const settingsUsersSchema = z.object({
     email: z.string().nullable(),
     department: z.string(),
     position: z.string().nullable(),
+    avatar: z.string().nullable().default(null),
+    roles: z.array(userRoleSchema).default([]),
     canUpdate: z.boolean(),
     canDelete: z.boolean(),
   })),
   canReadAll: z.boolean(),
+  assignableRoles: z.array(userRoleSchema.extend({ description: z.string().nullable().default(null) })).nullable().default(null),
 });
 
 export type SettingsUsersData = z.infer<typeof settingsUsersSchema>;
@@ -32,13 +36,7 @@ export const settingsRolesSchema = z.object({
     name: z.string(),
     description: z.string().nullable(),
     permissionCount: z.number().int().nonnegative(),
-    userPermissions: z.array(z.string()).default([]).transform((permissions) =>
-      userPermissionOptions.map(({ value }) => value).filter((value) => permissions.includes(value)),
-    ),
-    isUserRole: z.boolean().default(false),
   })),
-  canCreate: z.boolean(),
-  canManageUserPermissions: z.boolean().default(false),
 });
 
 export type SettingsRolesData = z.infer<typeof settingsRolesSchema>;
@@ -46,7 +44,8 @@ export type SettingsRolesData = z.infer<typeof settingsRolesSchema>;
 type SettingsPath =
   | "" | "/users" | "/departments" | "/roles"
   | `/users/${number}`
-  | `/roles/${number}/${"item" | "user"}-${"permissions" | "assignment"}`;
+  | `/roles/${number}`
+  | `/roles/${number}/user-assignment`;
 
 export async function fetchSettings(
   path: SettingsPath = "",
