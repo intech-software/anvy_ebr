@@ -5,6 +5,7 @@ import { AlertDialog } from "radix-ui";
 import { Plus, SquarePen, Trash2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useActionState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { OrderProductPage, ProductionOrder } from "@/lib/production-orders";
 import { deleteProductionOrder } from "./actions";
@@ -86,11 +87,19 @@ export function DeleteOrderDialog({ order, listPage }: { order: ProductionOrder;
 }
 
 function DeleteOrderForm({ id, listPage }: { id: number; listPage: number }) {
+  const router = useRouter();
   const keyword = useSearchParams().get("q");
-  const [error, submit, pending] = useActionState(() => deleteProductionOrder(id, listPage, keyword), "");
+  const [, submit, pending] = useActionState(async () => {
+    const result = await deleteProductionOrder(id, listPage, keyword);
+    if (typeof result === "string") toast.error(result);
+    else {
+      toast.success("Đã xoá lệnh sản xuất.");
+      router.push(result.href);
+    }
+    return null;
+  }, null);
   return (
     <form action={submit} className="mt-4 space-y-3">
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex justify-end gap-2">
         <AlertDialog.Cancel asChild>
           <button type="button" disabled={pending} className="rounded-md border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">Hủy</button>

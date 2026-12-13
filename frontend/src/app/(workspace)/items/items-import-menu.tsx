@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { FileDown, Upload, X } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ItemImportPreview } from "@/lib/items";
 import { confirmItemsImport, previewItems } from "./actions";
@@ -55,7 +56,7 @@ export function ItemsImportMenu() {
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
-          <ItemsImportForm key={attempt} onClose={() => trigger.current?.focus()} onChooseAgain={() => setAttempt((value) => value + 1)} />
+          <ItemsImportForm key={attempt} restoreFocus={() => trigger.current?.focus()} onImported={() => setOpen(false)} onChooseAgain={() => setAttempt((value) => value + 1)} />
         </Dialog.Portal>
       </Dialog.Root>
     </>
@@ -64,22 +65,28 @@ export function ItemsImportMenu() {
 
 const initialState: {
   preview: ItemImportPreview | null;
-  error: { message: string; errors?: { row: number; message: string }[] } | null;
-  count: number | null;
-} = { preview: null, error: null, count: null };
+  rowErrors: { row: number; message: string }[];
+} = { preview: null, rowErrors: [] };
 
-function ItemsImportForm({ onClose, onChooseAgain }: { onClose: () => void; onChooseAgain: () => void }) {
+function ItemsImportForm({ restoreFocus, onImported, onChooseAgain }: { restoreFocus: () => void; onImported: () => void; onChooseAgain: () => void }) {
   const fileId = useId();
-  const [{ preview, error, count }, submit, pending] = useActionState(async (previous: typeof initialState, data: FormData) => {
+  const [{ preview, rowErrors }, submit, pending] = useActionState(async (previous: typeof initialState, data: FormData) => {
     if (data.get("intent") === "confirm") {
       if (!previous.preview?.token) return previous;
       const result = await confirmItemsImport(previous.preview.token);
-      return result.status === "success" ? { ...initialState, count: result.count } : { ...previous, error: result };
+      if (result.status === "success") {
+        toast.success(`Đã nhập ${result.count} hàng hoá.`);
+        onImported();
+        return initialState;
+      }
+      toast.error(result.message);
+      return { ...previous, rowErrors: result.errors ?? [] };
     }
     const result = await previewItems(data);
-    return result.status === "preview" ? { ...initialState, preview: result.preview } : { ...initialState, error: result };
+    if (result.status === "preview") return { ...initialState, preview: result.preview };
+    toast.error(result.message);
+    return { ...initialState, rowErrors: result.errors ?? [] };
   }, initialState);
-  const success = count !== null;
   const eligible = preview?.rows.filter((row) => row.status === "eligible").length ?? 0;
 
   return (
@@ -87,22 +94,22 @@ function ItemsImportForm({ onClose, onChooseAgain }: { onClose: () => void; onCh
       className={`fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg ${preview ? "max-w-6xl" : "max-w-lg"}`}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
-        onClose();
+        restoreFocus();
       }}
       onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
       onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
     >
       <Dialog.Title className="pr-8 text-lg font-semibold">
-        {success ? "Kết quả nhập hàng hoá" : preview ? "Xem trước danh mục hàng hoá" : "Tải lên danh mục hàng hoá"}
+        {preview ? "Xem trước danh mục hàng hoá" : "Tải lên danh mục hàng hoá"}
       </Dialog.Title>
       <Dialog.Description className="mt-2 text-sm text-gray-600">
-        {success ? "Danh mục đã được cập nhật." : preview
+        {preview
           ? eligible ? `Khi xác nhận, hệ thống sẽ nhập ${eligible} dòng đủ điều kiện.` : "Tệp này không có dòng nào đủ điều kiện nhập."
           : "Chọn tệp .xlsx theo mẫu, tối đa 500 dòng và 2 MB. Nhập BTP hoặc TP ở cột loại hàng hoá, hoặc để trống nếu chưa phân loại."}
       </Dialog.Description>
       <form action={submit} className="mt-4 space-y-4">
         <input type="hidden" name="intent" value={preview ? "confirm" : "preview"} />
-        {preview ? <ItemsPreview preview={preview} /> : !success && (
+        {preview ? <ItemsPreview preview={preview} /> : (
           <div className="space-y-1.5">
             <label htmlFor={fileId} className="block text-sm font-medium">Tệp Excel</label>
             <input
@@ -116,27 +123,21 @@ function ItemsImportForm({ onClose, onChooseAgain }: { onClose: () => void; onCh
             />
           </div>
         )}
-        {success && <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">Đã nhập {count} hàng hoá.</p>}
-        {error && (
-          <div role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-            <p>{error.message}</p>
-            {error.errors?.length ? (
-              <ul className="mt-2 max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
-                {error.errors.map(({ row, message }) => <li key={row}>Dòng {row}. {message}</li>)}
-              </ul>
-            ) : null}
+        {rowErrors.length > 0 && (
+          <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
+            <ul className="max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
+              {rowErrors.map(({ row, message }) => <li key={`${row}-${message}`}>Dòng {row}. {message}</li>)}
+            </ul>
           </div>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           {preview && <button type="button" disabled={pending} onClick={onChooseAgain} className={closeButton}>Chọn tệp khác</button>}
           <Dialog.Close asChild>
-            <button type="button" disabled={pending} className={closeButton}>{success ? "Đóng" : "Hủy"}</button>
+            <button type="button" disabled={pending} className={closeButton}>Hủy</button>
           </Dialog.Close>
-          {!success && (
-            <Button type="submit" disabled={pending || preview?.token === null}>
-              {preview ? (pending ? "Đang nhập…" : "Xác nhận nhập") : (pending ? "Đang đọc tệp…" : "Xem trước")}
-            </Button>
-          )}
+          <Button type="submit" disabled={pending || preview?.token === null}>
+            {preview ? (pending ? "Đang nhập…" : "Xác nhận nhập") : (pending ? "Đang đọc tệp…" : "Xem trước")}
+          </Button>
         </div>
       </form>
       <Dialog.Close asChild>

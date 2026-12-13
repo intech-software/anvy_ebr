@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, X } from "lucide-react";
 import { useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { addProductionOrderMaterial } from "./actions";
 
@@ -16,24 +17,24 @@ const fields = [
 
 export function MaterialDialog({ orderId }: { orderId: number }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    setError("");
     startTransition(async () => {
       const message = await addProductionOrderMaterial(orderId, data);
-      if (message) setError(message);
-      else setOpen(false);
+      if (message) toast.error(message);
+      else {
+        toast.success("Đã thêm nguyên liệu vào phiếu cân.");
+        setOpen(false);
+      }
     });
   }
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => {
       if (pending) return;
-      setError("");
       setOpen(next);
     }}>
       <Dialog.Trigger asChild>
@@ -66,7 +67,6 @@ export function MaterialDialog({ orderId }: { orderId: number }) {
                   />
                 </label>
               ))}
-              {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
               <div className="flex justify-end gap-2">
                 <Dialog.Close asChild>
                   <Button type="button" className="border border-gray-200 bg-white text-gray-700 hover:bg-gray-50">Hủy</Button>

@@ -1,7 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemListSchema } from "@/lib/items";
 import { menuKeyword } from "@/lib/menu-search";
@@ -45,7 +44,10 @@ export async function confirmProductionOrderImport(token: string, keyword?: stri
   const body: unknown = await response?.json().catch(() => null);
   if (response?.ok) {
     const result = importResultSchema.safeParse(body);
-    if (result.success) redirect(productionOrdersHref(1, result.data.id, undefined, undefined, menuKeyword(keyword)));
+    if (result.success) {
+      refresh();
+      return { href: productionOrdersHref(1, result.data.id, undefined, undefined, menuKeyword(keyword)), count: result.data.materialCount };
+    }
     return "Không thể xác nhận kết quả nhập lệnh sản xuất.";
   }
   return readImportError(response, body, "Không thể nhập lệnh sản xuất. Vui lòng thử lại.");
@@ -80,7 +82,8 @@ export async function saveProductionOrder(id: number | null, listPage: number, d
   if (!response?.ok) return "Không thể lưu lệnh sản xuất. Vui lòng thử lại.";
   const result = productionOrderSchema.safeParse(await response.json().catch(() => null));
   if (!result.success) return "Không thể xác nhận lệnh sản xuất đã lưu.";
-  redirect(productionOrdersHref(id === null ? 1 : listPage, result.data.id, undefined, undefined, menuKeyword(keyword)));
+  refresh();
+  return { href: productionOrdersHref(id === null ? 1 : listPage, result.data.id, undefined, undefined, menuKeyword(keyword)) };
 }
 
 export async function deleteProductionOrder(id: number, listPage: number, keyword?: string | null) {
@@ -88,7 +91,8 @@ export async function deleteProductionOrder(id: number, listPage: number, keywor
   if (response?.status !== 204 && response?.status !== 404) {
     return "Không thể xoá lệnh sản xuất. Vui lòng thử lại.";
   }
-  redirect(productionOrdersHref(listPage, undefined, undefined, undefined, menuKeyword(keyword)));
+  refresh();
+  return { href: productionOrdersHref(listPage, undefined, undefined, undefined, menuKeyword(keyword)) };
 }
 
 export async function addProductionOrderMaterial(id: number, data: FormData) {

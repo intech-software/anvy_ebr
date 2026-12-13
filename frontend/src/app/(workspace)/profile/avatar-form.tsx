@@ -1,20 +1,23 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
+import { toast } from "sonner";
 import { UserAvatar } from "@/components/user-avatar";
 import type { SessionUser } from "@/lib/auth";
 import { uploadAvatar, type AvatarFormState } from "./avatar-action";
 import { avatarSizeError, maxAvatarBytes, maxAvatarMegabytes } from "./avatar-options";
 
 export function AvatarForm({ user }: { user: SessionUser }) {
-  const [fileError, setFileError] = useState("");
-  const [state, submit, pending] = useActionState<AvatarFormState, FormData>(
-    uploadAvatar,
+  const [, submit, pending] = useActionState<AvatarFormState, FormData>(
+    async (previous, data) => {
+      const result = await uploadAvatar(previous, data);
+      if (result.status === "success") toast.success(result.message);
+      if (result.status === "error") toast.error(result.message);
+      return result;
+    },
     { status: "idle", message: "" },
   );
-  const message = fileError || state.message;
-  const hasError = Boolean(fileError) || state.status === "error";
 
   return (
     <form action={submit} className="flex flex-col items-center">
@@ -32,11 +35,10 @@ export function AvatarForm({ user }: { user: SessionUser }) {
             const file = currentTarget.files?.[0];
             if (!file) return;
             if (file.size > maxAvatarBytes) {
-              setFileError(avatarSizeError);
+              toast.error(avatarSizeError);
               currentTarget.value = "";
               return;
             }
-            setFileError("");
             currentTarget.form?.requestSubmit();
           }}
         />
@@ -50,13 +52,7 @@ export function AvatarForm({ user }: { user: SessionUser }) {
       <p id="avatar-formats" className="mt-2 text-xs text-gray-600">
         JPG, PNG, WebP · Tối đa {maxAvatarMegabytes} MB
       </p>
-      {pending ? (
-        <p role="status" className="mt-2 text-sm text-gray-600">Đang lưu ảnh đại diện…</p>
-      ) : message && (
-        <p role={hasError ? "alert" : "status"} className={`mt-2 text-sm ${hasError ? "text-red-700" : "text-green-700"}`}>
-          {message}
-        </p>
-      )}
+      {pending && <p role="status" className="mt-2 text-sm text-gray-600">Đang lưu ảnh đại diện…</p>}
     </form>
   );
 }

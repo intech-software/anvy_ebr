@@ -5,6 +5,7 @@ import { Camera, Eye, Plus, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
 import { ImagePreview } from "@/components/image-preview";
 import { Button } from "@/components/ui/button";
 import { mixingStepPhotosPath, saveMixingPhotos, type MixingRecordStep, type MixingRecordsList } from "@/lib/mixing-records";
@@ -19,7 +20,6 @@ export function AddMixingRecordDialog({ orderId, batchNumber, templates, listHre
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const submission = useRef<string | null>(null);
 
@@ -29,15 +29,18 @@ export function AddMixingRecordDialog({ orderId, batchNumber, templates, listHre
     const template = Number(new FormData(event.currentTarget).get("template"));
     submission.current ??= uuid();
     const submissionId = submission.current;
-    setError("");
     startTransition(async () => {
       try {
         const result = await createMixingRecord(orderId, template, submissionId);
-        if (result.id === undefined) return setError(result.error);
+        if (result.id === undefined) {
+          toast.error(result.error);
+          return;
+        }
+        toast.success("Đã thêm phiếu pha chế.");
         setOpen(false);
         router.push(`${listHref}&mixingRecord=${result.id}`);
       } catch {
-        setError("Không thể tạo phiếu pha chế. Vui lòng thử lại.");
+        toast.error("Không thể tạo phiếu pha chế. Vui lòng thử lại.");
       }
     });
   }
@@ -45,7 +48,7 @@ export function AddMixingRecordDialog({ orderId, batchNumber, templates, listHre
   return (
     <Dialog.Root open={open} onOpenChange={(next) => {
       if (pending) return;
-      if (next) { setError(""); submission.current = null; }
+      if (next) submission.current = null;
       setOpen(next);
     }}>
       <Dialog.Trigger asChild>
@@ -72,7 +75,6 @@ export function AddMixingRecordDialog({ orderId, batchNumber, templates, listHre
                 ))}
               </select>
             </label>
-            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild><Button type="button" disabled={pending} className={outline}>Hủy</Button></Dialog.Close>
               <Button type="submit" disabled={pending}>{pending ? "Đang tạo…" : "Tạo phiếu"}</Button>

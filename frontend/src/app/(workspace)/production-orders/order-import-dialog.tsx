@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Upload, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ProductionOrderImportPreview } from "@/lib/production-orders";
 import { confirmProductionOrderImport, previewProductionOrder } from "./actions";
@@ -35,17 +36,28 @@ export function OrderImportDialog({ open, openHref, closeHref }: { open: boolean
   );
 }
 
-const initialState: { preview: ProductionOrderImportPreview | null; error: string } = { preview: null, error: "" };
-
 function OrderImportForm({ onChooseAgain }: { onChooseAgain: () => void }) {
+  const router = useRouter();
   const keyword = useSearchParams().get("q");
-  const [{ preview, error }, submit, pending] = useActionState(async (previous: typeof initialState, data: FormData) => {
-    if (data.get("intent") !== "confirm") return previewProductionOrder(data);
-    if (!previous.preview) return { preview: null, error: "Hãy xem trước tệp rồi xác nhận nhập." };
-    if (!previous.preview.token) return previous;
-    const error = await confirmProductionOrderImport(previous.preview.token, keyword);
-    return { preview: previous.preview, error };
-  }, initialState);
+  const [preview, submit, pending] = useActionState(async (previous: ProductionOrderImportPreview | null, data: FormData) => {
+    if (data.get("intent") !== "confirm") {
+      const result = await previewProductionOrder(data);
+      if (result.error) toast.error(result.error);
+      return result.preview;
+    }
+    if (!previous) {
+      toast.error("Hãy xem trước tệp rồi xác nhận nhập.");
+      return null;
+    }
+    if (!previous.token) return previous;
+    const result = await confirmProductionOrderImport(previous.token, keyword);
+    if (typeof result === "string") toast.error(result);
+    else {
+      toast.success(`Đã nhập lệnh sản xuất và ${result.count} dòng nguyên liệu.`);
+      router.push(result.href);
+    }
+    return previous;
+  }, null);
   const showDescription = preview?.order.id === null;
   return (
     <Dialog.Content
@@ -76,7 +88,6 @@ function OrderImportForm({ onChooseAgain }: { onChooseAgain: () => void }) {
           </label>
         )}
         {preview?.blockedReason && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">{preview.blockedReason}</p>}
-        {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {preview && <Button type="button" disabled={pending} onClick={onChooseAgain} className="border border-gray-200 bg-white text-gray-700 hover:bg-gray-50">Chọn tệp khác</Button>}
           <Dialog.Close asChild>

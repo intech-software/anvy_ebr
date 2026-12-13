@@ -5,6 +5,7 @@ import { Camera, ClipboardCheck, ImagePlus, SquarePen, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { useCallback, useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ImagePreview } from "@/components/image-preview";
@@ -51,7 +52,6 @@ function HygieneCheckForm({ orderId, check, onSaved }: { orderId: number; check?
   const [objectName, setObjectName] = useState(check?.object_name ?? "");
   const [objectError, setObjectError] = useState("");
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const queue = useRef<DraftPhoto[]>([]);
   const uploadId = useRef<string | null>(null);
@@ -74,8 +74,10 @@ function HygieneCheckForm({ orderId, check, onSaved }: { orderId: number; check?
     event.currentTarget.value = "";
     if (!files.length) return;
     const message = validateWeighingPhotos([...queue.current.map(({ file }) => file), ...files]);
-    setError(message);
-    if (message) return;
+    if (message) {
+      toast.error(message);
+      return;
+    }
     queue.current = [...queue.current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))];
     uploadId.current = null;
     setPhotos(queue.current);
@@ -86,7 +88,6 @@ function HygieneCheckForm({ orderId, check, onSaved }: { orderId: number; check?
     queue.current = queue.current.filter((photo) => photo.url !== url);
     uploadId.current = null;
     setPhotos(queue.current);
-    setError("");
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -96,20 +97,22 @@ function HygieneCheckForm({ orderId, check, onSaved }: { orderId: number; check?
     uploadId.current ??= uuid();
     data.set("upload_id", uploadId.current);
     queue.current.forEach(({ file }) => data.append("photos", file));
-    setError("");
     startTransition(async () => {
       try {
         const response = await fetch(`/api/production-orders${hygieneChecksPath(orderId)}${check ? `/${check.id}` : ""}`, { method: check ? "PATCH" : "POST", body: data });
-        if (response.status === 413) return setError("Chọn tối đa 20 ảnh, mỗi ảnh không vượt quá 20 MB.");
-        if (response.status === 401) return setError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
         const result = await response.json().catch(() => null);
         if (!response.ok || !hygieneCheckSchema.safeParse(result).success) {
-          return setError(typeof result?.message === "string" ? result.message : "Không thể lưu kiểm tra vệ sinh. Vui lòng thử lại.");
+          const message = response.status === 413 ? "Chọn tối đa 20 ảnh, mỗi ảnh không vượt quá 20 MB."
+            : response.status === 401 ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+            : typeof result?.message === "string" ? result.message : "Không thể lưu kiểm tra vệ sinh. Vui lòng thử lại.";
+          toast.error(message);
+          return;
         }
+        toast.success(check ? "Đã cập nhật kiểm tra vệ sinh." : "Đã lưu kiểm tra vệ sinh.");
         onSaved();
         router.refresh();
       } catch {
-        setError("Không thể lưu kiểm tra vệ sinh. Vui lòng thử lại.");
+        toast.error("Không thể lưu kiểm tra vệ sinh. Vui lòng thử lại.");
       }
     });
   }
@@ -179,7 +182,6 @@ function HygieneCheckForm({ orderId, check, onSaved }: { orderId: number; check?
               <div className="flex flex-wrap gap-x-2"><dt className="font-medium">Thời điểm cập nhật</dt><dd><time dateTime={check.updated_at}>{dateTime.format(new Date(check.updated_at))}</time></dd></div>
             </dl>
           )}
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <div className="flex justify-end gap-2">
             <Dialog.Close asChild><Button type="button" className={outline}>Hủy</Button></Dialog.Close>
             <Button type="submit">{pending ? "Đang lưu…" : "Lưu"}</Button>

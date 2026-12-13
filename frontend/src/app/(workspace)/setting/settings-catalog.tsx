@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronRight, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
 import type { SettingsFormState } from "./actions";
 
 const buttonClass =
@@ -22,18 +23,15 @@ type CatalogProps<Key extends string, Row extends Record<Key, string | null>> = 
   children: ReactNode;
   notice?: ReactNode;
   directory: { href: string; renderRow: (row: Row) => ReactNode };
-  feedback?: string;
 };
 
 export function SettingsCatalog<Key extends string, Row extends Record<Key, string | null>>({
-  title, rows, rowKey, searchKeys, keyword, addAction, addDisabled, children, notice, directory, feedback,
+  title, rows, rowKey, searchKeys, keyword, addAction, addDisabled, children, notice, directory,
 }: CatalogProps<Key, Row>) {
   const titleId = useId();
   const subject = title.toLocaleLowerCase("vi");
   const addLabel = `Thêm ${subject}`;
   const [open, setOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
   const [initialPassword, setInitialPassword] = useState<string | null>(null);
   const [saving, startSave] = useTransition();
   const query = keyword.toLocaleLowerCase("vi");
@@ -44,25 +42,20 @@ export function SettingsCatalog<Key extends string, Row extends Record<Key, stri
   function changeOpen(next: boolean) {
     if (saving) return;
     setInitialPassword(null);
-    if (next) {
-      setError("");
-      setMessage("");
-    }
     setOpen(next);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    setError("");
     startSave(async () => {
       const result = await addAction(data);
       if (result.status === "success") {
-        setMessage(result.message);
+        toast.success(result.message);
         if (result.initialPassword) setInitialPassword(result.initialPassword);
         else setOpen(false);
       } else {
-        setError(result.message);
+        toast.error(result.message);
       }
     });
   }
@@ -83,7 +76,6 @@ export function SettingsCatalog<Key extends string, Row extends Record<Key, stri
               </button>
             </Dialog.Trigger>
           </div>
-          {(feedback || message) && <p role="status" className="text-sm text-green-700">{feedback || message}</p>}
         </header>
 
         <div className="min-h-0 flex-1 overflow-auto p-2">
@@ -105,7 +97,7 @@ export function SettingsCatalog<Key extends string, Row extends Record<Key, stri
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
         <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg">
-          <Dialog.Title className="mb-4 px-6 text-center text-lg font-semibold">{initialPassword ? message : addLabel}</Dialog.Title>
+          <Dialog.Title className="mb-4 px-6 text-center text-lg font-semibold">{initialPassword ? "Mật khẩu đăng nhập ban đầu" : addLabel}</Dialog.Title>
           {initialPassword ? (
             <div className="space-y-4">
               <Dialog.Description className="text-sm text-gray-700">Lưu lại mật khẩu đăng nhập ban đầu trước khi đóng.</Dialog.Description>
@@ -118,7 +110,6 @@ export function SettingsCatalog<Key extends string, Row extends Record<Key, stri
             <form onSubmit={submit} className="space-y-4">
               <Dialog.Description className="sr-only">Điền thông tin để thêm {subject}.</Dialog.Description>
               {children}
-              {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
               <div className="flex flex-wrap justify-end gap-2">
                 <Dialog.Close asChild>
                   <button type="button" disabled={saving} className={outlineButton}>Hủy</button>

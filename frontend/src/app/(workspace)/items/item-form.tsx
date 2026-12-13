@@ -1,7 +1,8 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useId, useState } from "react";
+import { toast } from "sonner";
 import type { Item } from "@/lib/items";
 import { saveItem } from "./actions";
 
@@ -25,14 +26,20 @@ type ItemFormProps =
 
 export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps) {
   const formId = useId();
+  const router = useRouter();
   const keyword = useSearchParams().get("q");
   const initialName = item?.item_name.replace(/\r\n?|\n/g, " ") ?? "";
-  const [error, submit, pending] = useActionState(async (_previous: string, data: FormData) => {
+  const [, submit, pending] = useActionState(async (_previous: null, data: FormData) => {
     const originalName = data.get("item_name") === initialName ? item?.item_name : undefined;
-    const error = await saveItem(item?.id ?? null, data, listPage, originalName, keyword);
-    if (!error) onCreated?.();
-    return error;
-  }, "");
+    const result = await saveItem(item?.id ?? null, data, listPage, originalName, keyword);
+    if (typeof result === "string") toast.error(result);
+    else {
+      toast.success(item ? "Đã cập nhật hàng hoá." : "Đã thêm hàng hoá.");
+      if (result.href) router.push(result.href);
+      else onCreated?.();
+    }
+    return null;
+  }, null);
   const [code, setCode] = useState(item?.item_code ?? "");
   const [name, setName] = useState(initialName);
   const [itemType, setItemType] = useState<string>(item?.item_type ?? "");
@@ -144,7 +151,6 @@ export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps)
           className={inputClass}
         />
       </div>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" disabled={pending} onClick={onCancel} className={cancelClass}>
           Hủy

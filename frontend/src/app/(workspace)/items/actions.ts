@@ -1,7 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
 import { menuKeyword } from "@/lib/menu-search";
@@ -35,17 +34,15 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
 
   const result = itemSchema.safeParse(await response.json().catch(() => null));
   if (!result.success) return "Không thể xác nhận hàng hoá đã lưu.";
-  if (id === null) {
-    refresh();
-    return "";
-  }
+  refresh();
+  if (id === null) return { href: null };
   const query = new URLSearchParams({ item: String(result.data.id) });
   const q = menuKeyword(keyword);
   if (q) query.set("q", q);
   if (Number.isInteger(listPage) && listPage > 1 && listPage <= 42_949_672) {
     query.set("page", String(listPage));
   }
-  redirect(`/items?${query}`);
+  return { href: `/items?${query}` };
 }
 
 export async function deleteItem(id: number, listPage: number, keyword?: string | null) {
@@ -58,7 +55,8 @@ export async function deleteItem(id: number, listPage: number, keyword?: string 
   const q = menuKeyword(keyword);
   if (q) query.set("q", q);
   if (listPage > 1) query.set("page", String(listPage));
-  redirect(query.size ? `/items?${query}` : "/items");
+  refresh();
+  return { href: query.size ? `/items?${query}` : "/items" };
 }
 
 export async function createMixingActivityTemplate(itemId: number, data: FormData) {
@@ -122,7 +120,8 @@ export async function deleteMixingActivityTemplate(itemId: number, templateId: n
     const q = menuKeyword(keyword);
     if (q) query.set("q", q);
     if (Number.isInteger(listPage) && listPage > 1 && listPage <= 42_949_672) query.set("page", String(listPage));
-    redirect(`/items?${query}`);
+    refresh();
+    return { href: `/items?${query}` };
   }
   return readMixingMutation(response, "Không thể xóa biểu mẫu pha chế. Vui lòng thử lại.");
 }

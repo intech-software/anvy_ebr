@@ -3,6 +3,7 @@
 import { FileDown, Upload } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { useActionState, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { importProductionOrderMaterials } from "./actions";
@@ -49,11 +50,16 @@ function WeighingImportDialog({ orderId, onClose, restoreFocus }: {
   restoreFocus: () => void;
 }) {
   const fileId = useId();
-  const [state, submit, pending] = useActionState(
-    (_previous: Awaited<ReturnType<typeof importProductionOrderMaterials>> | null, data: FormData) =>
-      importProductionOrderMaterials(orderId, data),
-    null,
-  );
+  const [, submit, pending] = useActionState(async (_previous: null, data: FormData) => {
+    const state = await importProductionOrderMaterials(orderId, data);
+    if (!state.result) toast.error(state.error);
+    else {
+      if (state.result.alreadyImported) toast.info("Tệp này đã được nhập vào phiếu cân.");
+      else toast.success(`Đã thêm ${state.result.materialCount} dòng nguyên liệu vào phiếu cân.`);
+      onClose();
+    }
+    return null;
+  }, null);
 
   return (
     <Dialog.Root open onOpenChange={(next) => { if (!next && !pending) onClose(); }}>
@@ -66,24 +72,15 @@ function WeighingImportDialog({ orderId, onClose, restoreFocus }: {
             Chọn tệp .xlsx theo mẫu, tối đa 500 dòng và 2 MB. Có thể gộp dọc ô Tên nguyên liệu và Số lượng thực xuất. Ghi hạn sử dụng theo dạng ngày/tháng/năm nếu có.
           </Dialog.Description>
           <form action={submit} className="mt-4 space-y-4">
-            {state?.result ? (
-              <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
-                {state.result.alreadyImported
-                  ? "Tệp này đã được nhập vào phiếu cân."
-                  : `Đã thêm ${state.result.materialCount} dòng nguyên liệu vào phiếu cân.`}
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                <label htmlFor={fileId} className="block text-sm font-medium">Tệp Excel</label>
-                <Input id={fileId} name="file" type="file" accept=".xlsx" required disabled={pending} />
-              </div>
-            )}
-            {state?.error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{state.error}</p>}
+            <div className="space-y-1.5">
+              <label htmlFor={fileId} className="block text-sm font-medium">Tệp Excel</label>
+              <Input id={fileId} name="file" type="file" accept=".xlsx" required disabled={pending} />
+            </div>
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild>
-                <Button type="button" className={outline} disabled={pending}>{state?.result ? "Đóng" : "Hủy"}</Button>
+                <Button type="button" className={outline} disabled={pending}>Hủy</Button>
               </Dialog.Close>
-              {!state?.result && <Button type="submit" disabled={pending}>{pending ? "Đang nhập…" : "Nhập nguyên liệu"}</Button>}
+              <Button type="submit" disabled={pending}>{pending ? "Đang nhập…" : "Nhập nguyên liệu"}</Button>
             </div>
           </form>
         </Dialog.Content>

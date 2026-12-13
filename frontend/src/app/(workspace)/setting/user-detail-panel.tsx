@@ -1,7 +1,8 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import { UserAvatar } from "@/components/user-avatar";
 import { setUserRole } from "./actions";
 import type { SettingsUsersData } from "./settings-api";
@@ -69,22 +70,21 @@ export function UserDetailPanel({ user, roles }: { user?: User; roles: Role[] | 
 }
 
 function RoleRow({ role, userId, assigned }: { role: Role; userId: number; assigned: boolean }) {
-  const errorId = useId();
   const [selection, setSelection] = useState({ assigned, checked: assigned });
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   if (selection.assigned !== assigned) {
     setSelection({ assigned, checked: assigned });
   }
 
   function changeRole(next: boolean) {
-    setError("");
     setSelection({ assigned, checked: next });
     startTransition(async () => {
       const result = await setUserRole(userId, role.id, next);
       if (result.status === "error") {
         setSelection(selection);
-        setError(result.message);
+        toast.error(result.message);
+      } else {
+        toast.success(result.message);
       }
     });
   }
@@ -94,14 +94,12 @@ function RoleRow({ role, userId, assigned }: { role: Role; userId: number; assig
       <th scope="row" className="px-4 py-3 font-medium wrap-anywhere">{role.name}</th>
       <td className="px-4 py-3 text-gray-600">
         <span className="wrap-anywhere">{role.description || "—"}</span>
-        {error && <p role="alert" id={errorId} className="mt-1 text-red-700">{error}</p>}
       </td>
       <td className="px-4 py-3">
         <div className="relative flex items-center justify-center">
           <input
             type="checkbox"
             aria-label={`Gán vai trò ${role.name}`}
-            aria-describedby={error ? errorId : undefined}
             className="size-4 cursor-pointer accent-blue-700 disabled:cursor-wait"
             checked={selection.checked}
             disabled={pending}

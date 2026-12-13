@@ -5,6 +5,7 @@ import { SquarePen, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AlertDialog } from "radix-ui";
 import { useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { settingsDirectoryHref } from "@/lib/settings-navigation";
@@ -25,7 +26,6 @@ const dialogContent = "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w
 
 export function UsersPanel({ users, departments, keyword, selectedId }: { users?: SettingsUsersData; departments: Departments | null; keyword: string; selectedId?: string }) {
   const router = useRouter();
-  const [feedback, setFeedback] = useState<{ message: string; id?: number } | null>(null);
   const assignableRoles = users?.assignableRoles ?? null;
   const listHref = settingsDirectoryHref("users", keyword);
   const selected = users?.users.find(({ id }) => String(id) === selectedId);
@@ -37,9 +37,8 @@ export function UsersPanel({ users, departments, keyword, selectedId }: { users?
       rowKey="id"
       searchKeys={["username", "name", "email", "department", "position"]}
       keyword={keyword}
-      addAction={(data) => { setFeedback(null); return addUser(data); }}
+      addAction={addUser}
       addDisabled={!departments?.length || !users?.canCreate}
-      feedback={feedback?.id === undefined ? feedback?.message : undefined}
       directory={{ href: listHref, renderRow: (user) => (
         <SettingsDirectoryItem href={settingsDirectoryHref("users", keyword, user.id)} selected={user.id === selected?.id}>
           <UserAvatar user={user} className="size-9 text-xs" />
@@ -70,41 +69,34 @@ export function UsersPanel({ users, departments, keyword, selectedId }: { users?
   return <SettingsDirectory list={list} detail={selectedId ? (
     <>
       <SettingsDetailHeader title="Người dùng" item={selected?.username} listHref={listHref}>
-        {selected?.canUpdate && departments && <EditUser key={`edit-${selected.id}`} user={selected} departments={departments} assignableRoles={assignableRoles} onSuccess={(message) => setFeedback({ message, id: selected.id })} />}
-        {selected?.canDelete && <DeleteUser key={`delete-${selected.id}`} user={selected} onSuccess={(message) => {
-          setFeedback({ message });
-          router.replace(listHref, { scroll: false });
-        }} />}
+        {selected?.canUpdate && departments && <EditUser key={`edit-${selected.id}`} user={selected} departments={departments} assignableRoles={assignableRoles} />}
+        {selected?.canDelete && <DeleteUser key={`delete-${selected.id}`} user={selected} onSuccess={() => router.replace(listHref, { scroll: false })} />}
       </SettingsDetailHeader>
       <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
-        {feedback?.id !== undefined && feedback.id === selected?.id && <p role="status" className="mx-auto mb-3 max-w-4xl text-sm text-green-700">{feedback.message}</p>}
         <UserDetailPanel key={selectedId} user={selected} roles={assignableRoles} />
       </div>
     </>
   ) : undefined} />;
 }
 
-function EditUser({ user, departments, assignableRoles, onSuccess }: {
+function EditUser({ user, departments, assignableRoles }: {
   user: User;
   departments: Departments;
   assignableRoles: SettingsUsersData["assignableRoles"];
-  onSuccess: (message: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    setError("");
     startTransition(async () => {
       const result = await updateUser(user.id, data);
       if (result.status === "success") {
-        onSuccess(result.message);
+        toast.success(result.message);
         setOpen(false);
       } else {
-        setError(result.message);
+        toast.error(result.message);
       }
     });
   }
@@ -112,7 +104,6 @@ function EditUser({ user, departments, assignableRoles, onSuccess }: {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => {
       if (pending) return;
-      if (next) setError("");
       setOpen(next);
     }}>
       <Dialog.Trigger asChild>
@@ -130,7 +121,6 @@ function EditUser({ user, departments, assignableRoles, onSuccess }: {
             <fieldset disabled={pending}>
               <UserFields departments={departments} assignableRoles={assignableRoles} user={user} />
             </fieldset>
-            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild><button type="button" disabled={pending} className={cancelButton}>Hủy</button></Dialog.Close>
               <button type="submit" disabled={pending} className={`${button} bg-slate-900 text-white hover:bg-slate-700`}>
@@ -149,21 +139,20 @@ function EditUser({ user, departments, assignableRoles, onSuccess }: {
   );
 }
 
-function DeleteUser({ user, onSuccess }: { user: User; onSuccess: (message: string) => void }) {
+function DeleteUser({ user, onSuccess }: { user: User; onSuccess: () => void }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
     startTransition(async () => {
       const result = await deleteUser(user.id);
       if (result.status === "success") {
-        onSuccess(result.message);
+        toast.success(result.message);
+        onSuccess();
         setOpen(false);
       } else {
-        setError(result.message);
+        toast.error(result.message);
       }
     });
   }
@@ -171,7 +160,6 @@ function DeleteUser({ user, onSuccess }: { user: User; onSuccess: (message: stri
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => {
       if (pending) return;
-      if (next) setError("");
       setOpen(next);
     }}>
       <AlertDialog.Trigger asChild>
@@ -188,7 +176,6 @@ function DeleteUser({ user, onSuccess }: { user: User; onSuccess: (message: stri
             Tài khoản <strong>{user.name ? `${user.name} (${user.username})` : user.username}</strong>, các phiên đăng nhập và lịch sử kết nối của tài khoản sẽ bị xoá.
           </AlertDialog.Description>
           <form onSubmit={submit} className="mt-4 space-y-3">
-            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <div className="flex justify-end gap-2">
               <AlertDialog.Cancel asChild><button type="button" disabled={pending} className={cancelButton}>Hủy</button></AlertDialog.Cancel>
               <button type="submit" disabled={pending} className={`${button} bg-red-700 text-white hover:bg-red-800`}>

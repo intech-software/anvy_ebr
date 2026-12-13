@@ -5,9 +5,10 @@ import { KeyRound, ShieldCheck, SquarePen, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AlertDialog } from "radix-ui";
 import { useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { settingsDirectoryHref } from "@/lib/settings-navigation";
-import { addRole, deleteRole, setRoleUserPermission, updateRole, type SettingsFormState } from "./actions";
+import { addRole, deleteRole, setRoleUserPermission, updateRole } from "./actions";
 import { RoleFields } from "./forms";
 import type { SettingsRolesData } from "./settings-api";
 import { SettingsCatalog } from "./settings-catalog";
@@ -26,7 +27,6 @@ const userPermissionOptions = [
 
 export function RolesPanel({ data, keyword, selectedId }: { data?: SettingsRolesData; keyword: string; selectedId?: string }) {
   const router = useRouter();
-  const [feedback, setFeedback] = useState<{ message: string; id?: number } | null>(null);
   const listHref = settingsDirectoryHref("roles", keyword);
   const selected = data?.roles.find(({ id }) => String(id) === selectedId);
 
@@ -37,9 +37,8 @@ export function RolesPanel({ data, keyword, selectedId }: { data?: SettingsRoles
         rowKey="id"
         searchKeys={["name", "description", "permissions"]}
         keyword={keyword}
-        addAction={(form) => { setFeedback(null); return addRole(form); }}
+        addAction={addRole}
         addDisabled={!data}
-        feedback={feedback?.id === undefined ? feedback?.message : undefined}
         directory={{ href: listHref, renderRow: (role) => (
           <SettingsDirectoryItem href={settingsDirectoryHref("roles", keyword, role.id)} selected={role.id === selected?.id}>
             <span className="grid size-9 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-700"><ShieldCheck aria-hidden="true" className="size-5" /></span>
@@ -63,13 +62,9 @@ export function RolesPanel({ data, keyword, selectedId }: { data?: SettingsRoles
             <KeyRound aria-hidden="true" className="size-4" /> Quyền
           </a>
         )}
-        {selected && <RoleActions key={selected.id} role={selected} onSuccess={(message, deleted) => {
-          setFeedback(deleted ? { message } : { message, id: selected.id });
-          if (deleted) router.replace(listHref, { scroll: false });
-        }} />}
+        {selected && <RoleActions key={selected.id} role={selected} onDelete={() => router.replace(listHref, { scroll: false })} />}
       </SettingsDetailHeader>
       <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
-        {feedback?.id !== undefined && feedback.id === selected?.id && <p role="status" className="mx-auto mb-3 max-w-4xl text-sm text-green-700">{feedback.message}</p>}
         {selected ? (
           <div className="mx-auto w-full max-w-4xl space-y-4">
             <section aria-labelledby="role-detail-name" className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
@@ -109,17 +104,19 @@ function RoleUserPermissions({ role }: { role: SettingsRolesData["roles"][number
 
 function RolePermissionCheckbox({ roleId, permission, label, granted }: { roleId: number; permission: string; label: string; granted: boolean }) {
   const [selection, setSelection] = useState({ granted, checked: granted });
-  const [result, setResult] = useState<SettingsFormState | null>(null);
   const [pending, startTransition] = useTransition();
   if (selection.granted !== granted) setSelection({ granted, checked: granted });
 
   function change(next: boolean) {
-    setResult(null);
     setSelection({ granted, checked: next });
     startTransition(async () => {
       const response = await setRoleUserPermission(roleId, permission, next);
-      if (response.status === "error") setSelection(selection);
-      setResult(response);
+      if (response.status === "error") {
+        setSelection(selection);
+        toast.error(response.message);
+      } else {
+        toast.success(next ? `Đã cấp quyền ${label.toLocaleLowerCase("vi")}.` : `Đã gỡ quyền ${label.toLocaleLowerCase("vi")}.`);
+      }
     });
   }
 
@@ -129,42 +126,34 @@ function RolePermissionCheckbox({ roleId, permission, label, granted }: { roleId
         <input type="checkbox" name="permission" value={permission} checked={selection.checked} disabled={pending} onChange={({ currentTarget }) => change(currentTarget.checked)} className="size-4 shrink-0 accent-blue-700" />
         <span>{label}</span>
       </label>
-      {pending ? (
-        <span role="status" className="text-xs text-gray-600">Đang lưu…</span>
-      ) : result && (
-        <span role={result.status === "error" ? "alert" : "status"} className={`text-xs ${result.status === "error" ? "text-red-700" : "text-green-700"}`}>
-          {result.status === "error" ? result.message : "Đã lưu"}
-        </span>
-      )}
+      {pending && <span role="status" className="text-xs text-gray-600">Đang lưu…</span>}
     </div>
   );
 }
 
-function RoleActions({ role, onSuccess }: {
+function RoleActions({ role, onDelete }: {
   role: SettingsRolesData["roles"][number];
-  onSuccess: (message: string, deleted: boolean) => void;
+  onDelete: () => void;
 }) {
   const [active, setActive] = useState<"edit" | "delete" | null>(null);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
   function changeDialog(action: typeof active, open: boolean) {
     if (pending) return;
-    setError("");
     setActive(open ? action : null);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setError("");
     startTransition(async () => {
       const result = active === "edit" ? await updateRole(role.id, form) : await deleteRole(role.id);
       if (result.status === "error") {
-        setError(result.message);
+        toast.error(result.message);
         return;
       }
-      onSuccess(result.message, active === "delete");
+      toast.success(result.message);
+      if (active === "delete") onDelete();
       setActive(null);
     });
   }
@@ -185,7 +174,6 @@ function RoleActions({ role, onSuccess }: {
             <Dialog.Description className="sr-only">Cập nhật tên và mô tả của vai trò {role.name}.</Dialog.Description>
             <form onSubmit={submit} className="mt-4 space-y-4">
               <fieldset disabled={pending}><RoleFields role={role} /></fieldset>
-              {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
               <div className="flex justify-end gap-2">
                 <Dialog.Close asChild><Button type="button" className={cancel} disabled={pending}>Hủy</Button></Dialog.Close>
                 <Button type="submit" disabled={pending}>{pending ? "Đang lưu…" : "Lưu"}</Button>
@@ -209,7 +197,6 @@ function RoleActions({ role, onSuccess }: {
               Xoá vai trò <strong>{role.name}</strong> sẽ gỡ vai trò khỏi các tài khoản đang được gán và xoá cấu hình quyền của vai trò này.
             </AlertDialog.Description>
             <form onSubmit={submit} className="mt-4 space-y-3">
-              {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
               <div className="flex justify-end gap-2">
                 <AlertDialog.Cancel asChild><Button type="button" className={cancel} disabled={pending}>Hủy</Button></AlertDialog.Cancel>
                 <Button type="submit" className="bg-red-700 hover:bg-red-800" disabled={pending}>{pending ? "Đang xoá…" : "Xoá"}</Button>

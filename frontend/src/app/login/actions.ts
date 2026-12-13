@@ -1,7 +1,6 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchAuth } from "@/lib/auth";
 import { accessTokenCookie, authCookieOptions, legacyAccessCookie, legacyRefreshCookie, refreshTokenCookie, tokenMaxAge } from "@/lib/auth-cookies";
@@ -39,5 +38,5 @@ export async function login(_previousError: string, formData: FormData) {
   jar.delete(legacyRefreshCookie);
   jar.set(accessTokenCookie, tokens.accessToken, authCookieOptions(tokenMaxAge(tokens.accessToken)));
   jar.set(refreshTokenCookie, tokens.refreshToken, authCookieOptions(tokenMaxAge(tokens.refreshToken)));
-  redirect("/");
+  return "";
 }

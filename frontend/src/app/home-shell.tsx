@@ -4,9 +4,10 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Bell, Boxes, ClipboardList, History, House, Info, LogOut, Settings, Unplug, User, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useState, type ReactNode } from "react";
 import { MdDehaze } from "react-icons/md";
+import { toast } from "sonner";
 import { UserAvatar } from "@/components/user-avatar";
 import type { SessionUser } from "@/lib/auth";
 import { isSearchableMenu, menuSearch, type SearchableMenu } from "@/lib/menu-search";
@@ -30,6 +31,7 @@ const dropdownPanel =
 
 export function HomeShell({ user, children }: { user: SessionUser; children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const inSettings = pathname === "/setting";
   const [desktopOpen, setDesktopOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -133,7 +135,11 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
                   </Link>
                 </Dropdown.Item>
                 <Dropdown.Item
-                  onSelect={() => void logout()}
+                  onSelect={async () => {
+                    await logout();
+                    toast.success("Đã đăng xuất.");
+                    router.replace("/login");
+                  }}
                   className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 outline-none data-highlighted:bg-blue-50"
                 >
                   <LogOut size={16} />

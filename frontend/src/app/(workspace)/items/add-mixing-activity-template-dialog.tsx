@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Copy, EllipsisVertical, Plus, X } from "lucide-react";
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,7 +16,6 @@ const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-
 
 export function AddMixingActivityTemplateDialog({ itemId, itemCode, source }: { itemId: number; itemCode: string; source?: MixingActivityTemplate }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const submission = useRef<string | null>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -25,7 +25,6 @@ export function AddMixingActivityTemplateDialog({ itemId, itemCode, source }: { 
     if (pending) return;
     setOpen(next);
     if (next) {
-      setError("");
       submission.current = null;
     }
   }
@@ -37,16 +36,18 @@ export function AddMixingActivityTemplateDialog({ itemId, itemCode, source }: { 
     submission.current ??= uuid();
     const submissionId = submission.current;
     data.set("submission_id", submissionId);
-    setError("");
     startTransition(async () => {
       try {
         const result = source
           ? await copyMixingActivityTemplate(itemId, source.id, submissionId, data)
           : await createMixingActivityTemplate(itemId, data);
-        if (result) setError(result);
-        else setOpen(false);
+        if (result) toast.error(result);
+        else {
+          toast.success(source ? "Đã sao chép biểu mẫu pha chế." : "Đã thêm biểu mẫu pha chế.");
+          setOpen(false);
+        }
       } catch {
-        setError("Không thể lưu biểu mẫu pha chế. Vui lòng thử lại.");
+        toast.error("Không thể lưu biểu mẫu pha chế. Vui lòng thử lại.");
       }
     });
   }
@@ -113,7 +114,6 @@ export function AddMixingActivityTemplateDialog({ itemId, itemCode, source }: { 
                 Mô tả *
                 <Textarea id={`${fieldId}-description`} className={field} name="description" defaultValue={source?.description} rows={4} maxLength={2000} placeholder="Biểu mẫu theo dõi hoạt động pha cỡ lô 100 kg" required />
               </label>
-              {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
               <div className="flex justify-end gap-2">
                 <Dialog.Close asChild><Button type="button" className="border border-gray-200 bg-white text-gray-700 hover:bg-gray-50">Hủy</Button></Dialog.Close>
                 <Button type="submit">{pending ? (source ? "Đang nhân bản…" : "Đang lưu…") : (source ? "Nhân bản" : "Lưu")}</Button>

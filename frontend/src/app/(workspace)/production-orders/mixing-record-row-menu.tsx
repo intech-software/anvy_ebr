@@ -3,6 +3,7 @@
 import { EllipsisVertical, Loader2, Trash2 } from "lucide-react";
 import { AlertDialog, DropdownMenu } from "radix-ui";
 import { useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { deleteMixingRecord } from "./mixing-record-actions";
 
@@ -10,20 +11,21 @@ export function MixingRecordRowMenu({ orderId, recordId, description }: {
   orderId: number; recordId: number; description: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const openingConfirmation = useRef(false);
 
   function confirmDelete() {
-    setError("");
     startTransition(async () => {
       try {
         const error = await deleteMixingRecord(orderId, recordId);
-        if (error) setError(error);
-        else setOpen(false);
+        if (error) toast.error(error);
+        else {
+          toast.success("Đã xoá phiếu pha chế.");
+          setOpen(false);
+        }
       } catch {
-        setError("Không thể xóa phiếu pha chế. Vui lòng thử lại.");
+        toast.error("Không thể xoá phiếu pha chế. Vui lòng thử lại.");
       }
     });
   }
@@ -47,7 +49,6 @@ export function MixingRecordRowMenu({ orderId, recordId, description }: {
             <DropdownMenu.Item className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-red-700 outline-none data-highlighted:bg-red-50"
               onSelect={() => {
                 openingConfirmation.current = true;
-                setError("");
                 setOpen(true);
               }}>
               <Trash2 aria-hidden="true" className="size-4" /> Xóa
@@ -65,7 +66,6 @@ export function MixingRecordRowMenu({ orderId, recordId, description }: {
               Toàn bộ giai đoạn, bước thực hiện và hình ảnh của phiếu sẽ bị xóa. Thao tác này không thể hoàn tác.
             </AlertDialog.Description>
             <p className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm font-medium wrap-anywhere">{description}</p>
-            {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <AlertDialog.Cancel asChild>
                 <Button type="button" disabled={pending} className="border border-gray-200 bg-white text-gray-700 hover:bg-gray-50">Hủy</Button>

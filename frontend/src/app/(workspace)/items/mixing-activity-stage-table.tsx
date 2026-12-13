@@ -4,6 +4,7 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, Copy, EllipsisVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { Fragment, useRef, useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,6 +18,13 @@ const cancelButton = "h-8 border border-gray-300 bg-white text-gray-700 hover:bg
 const field = "h-8 rounded-sm border-black px-2";
 const addButton = "absolute z-10 size-6 rounded-full border border-blue-500 bg-white p-0 text-blue-600 opacity-30 shadow-sm hover:bg-blue-50 hover:opacity-100 focus-visible:opacity-100 disabled:opacity-10 has-[>svg]:px-0";
 const headingCell = "h-20 border border-black px-1 py-2 text-center align-middle font-sans text-sm font-semibold leading-tight wrap-anywhere sm:px-2 sm:text-base sm:leading-6";
+const stageSuccess = {
+  create: "Đã thêm giai đoạn.",
+  update: "Đã cập nhật giai đoạn.",
+  delete: "Đã xoá giai đoạn.",
+  move: "Đã thay đổi thứ tự giai đoạn.",
+  duplicate: "Đã nhân bản giai đoạn.",
+};
 
 export function MixingActivityStageTable({ itemId, templateId, stages }: {
   itemId: number;
@@ -27,22 +35,23 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
   const [stepStageId, setStepStageId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<MixingActivityStage | null>(null);
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState("");
   const submission = useRef<string | null>(null);
   const inFlight = useRef(false);
   const editing = editor !== null || stepStageId !== null;
 
-  function perform(request: () => Promise<string>, done?: () => void) {
+  function perform(request: () => Promise<string>, success: string, done?: () => void) {
     if (inFlight.current) return;
     inFlight.current = true;
-    setError("");
     startTransition(async () => {
       try {
         const message = await request();
-        if (message) setError(message);
-        else done?.();
+        if (message) toast.error(message);
+        else {
+          toast.success(success);
+          done?.();
+        }
       } catch {
-        setError("Không thể lưu thay đổi biểu mẫu. Vui lòng thử lại.");
+        toast.error("Không thể lưu thay đổi biểu mẫu. Vui lòng thử lại.");
       } finally {
         inFlight.current = false;
       }
@@ -50,12 +59,11 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
   }
 
   function run(operation: MixingStageOperation, done?: () => void) {
-    perform(() => changeMixingStage(itemId, templateId, operation), done);
+    perform(() => changeMixingStage(itemId, templateId, operation), stageSuccess[operation.operation], done);
   }
 
   function startEditing(next: Editor) {
     submission.current = null;
-    setError("");
     setEditor(next);
   }
 
@@ -63,7 +71,10 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const stage_name = String(fields.get("stage_name") ?? "").trim();
-    if (!stage_name) return setError("Vui lòng nhập tên giai đoạn.");
+    if (!stage_name) {
+      toast.error("Vui lòng nhập tên giai đoạn.");
+      return;
+    }
     submission.current ??= uuid();
     const operation: MixingStageOperation = current.stage
       ? { operation: "update", stage_id: current.stage.id, stage_name, stage_order: Number(fields.get("stage_order")) }
@@ -78,7 +89,7 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
         <td colSpan={3} className="h-11 border border-black bg-blue-50/40 px-2 py-1 align-middle">
           <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => save(event, current)}
             onChange={() => { submission.current = null; }}
-            onKeyDown={(event) => { if (event.key === "Escape" && !pending) { event.preventDefault(); setError(""); setEditor(null); } }}>
+            onKeyDown={(event) => { if (event.key === "Escape" && !pending) { event.preventDefault(); setEditor(null); } }}>
             <div className="flex shrink-0 items-center gap-2">
               <span className="font-medium">Giai đoạn</span>
               <Input className={`${field} w-16 text-center read-only:bg-gray-100`} type="number" name="stage_order" aria-label="Thứ tự giai đoạn"
@@ -89,7 +100,7 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
               defaultValue={current.stage?.stage_name} maxLength={255} disabled={pending} autoFocus required />
             <div className="ml-auto flex shrink-0 gap-2 font-sans">
               <Button type="submit" className="h-8 text-xs" disabled={pending}>{pending ? "Đang lưu…" : "Lưu"}</Button>
-              <Button type="button" className={cancelButton} disabled={pending} onClick={() => { setError(""); setEditor(null); }}>Hủy</Button>
+              <Button type="button" className={cancelButton} disabled={pending} onClick={() => setEditor(null)}>Hủy</Button>
             </div>
           </form>
         </td>
@@ -102,17 +113,19 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
   }
 
   function closeStepEditor() {
-    setError("");
     setStepStageId(null);
   }
 
   function saveStep(event: FormEvent<HTMLFormElement>, stageId: number) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    if (!String(fields.get("step_name") ?? "").trim()) return setError("Vui lòng nhập tên bước.");
+    if (!String(fields.get("step_name") ?? "").trim()) {
+      toast.error("Vui lòng nhập tên bước.");
+      return;
+    }
     submission.current ??= uuid();
     fields.set("submission_id", submission.current);
-    perform(() => addMixingStageStep(itemId, templateId, stageId, fields), closeStepEditor);
+    perform(() => addMixingStageStep(itemId, templateId, stageId, fields), "Đã thêm bước tiến hành.", closeStepEditor);
   }
 
   function renderStepEditor(stage: MixingActivityStage) {
@@ -142,7 +155,6 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
 
   return (
     <>
-      {error && !deleting && <p role="alert" className="mt-4 rounded-md bg-red-50 p-2 font-sans text-sm text-red-700">{error}</p>}
       <div className="relative mt-6 pb-3">
         <table aria-label="Các giai đoạn pha chế" className="w-full table-fixed border-collapse border border-black font-serif">
           <colgroup><col className="w-3/5" /><col className="w-1/5" /><col className="w-1/5" /></colgroup>
@@ -173,14 +185,13 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
                             <Dropdown.Content align="end" sideOffset={4} className="z-30 min-w-44 rounded-md border border-gray-200 bg-white p-1 font-sans text-gray-900 shadow-md">
                               <Dropdown.Item className={menuItem} onSelect={() => {
                                 submission.current = null;
-                                setError("");
                                 setStepStageId(stage.id);
                               }}><Plus aria-hidden="true" size={16} /> Thêm bước</Dropdown.Item>
                               <Dropdown.Item className={menuItem} onSelect={() => run({ operation: "duplicate", stage_id: stage.id, submission_id: uuid() })}><Copy aria-hidden="true" size={16} /> Nhân bản</Dropdown.Item>
                               <Dropdown.Item className={menuItem} disabled={index === 0} onSelect={() => move(stage, stages[index - 1], "up")}><ArrowUp aria-hidden="true" size={16} /> Di chuyển lên trên</Dropdown.Item>
                               <Dropdown.Item className={menuItem} disabled={index === stages.length - 1} onSelect={() => move(stage, stages[index + 1], "down")}><ArrowDown aria-hidden="true" size={16} /> Di chuyển xuống dưới</Dropdown.Item>
                               <Dropdown.Item className={menuItem} onSelect={() => startEditing({ stage })}><Pencil aria-hidden="true" size={16} /> Sửa</Dropdown.Item>
-                              <Dropdown.Item className={`${menuItem} text-red-700`} onSelect={() => { setError(""); setDeleting(stage); }}><Trash2 aria-hidden="true" size={16} /> Xóa</Dropdown.Item>
+                              <Dropdown.Item className={`${menuItem} text-red-700`} onSelect={() => setDeleting(stage)}><Trash2 aria-hidden="true" size={16} /> Xóa</Dropdown.Item>
                             </Dropdown.Content>
                           </Dropdown.Portal>
                         </Dropdown.Root>
@@ -216,13 +227,12 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
           <Plus aria-hidden="true" className="size-4" />
         </Button>
       </div>
-      <AlertDialog.Root open={deleting !== null} onOpenChange={(open) => { if (!open && !pending) { setError(""); setDeleting(null); } }}>
+      <AlertDialog.Root open={deleting !== null} onOpenChange={(open) => { if (!open && !pending) setDeleting(null); }}>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
           <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[calc(100%_-_2rem)] max-w-md -translate-1/2 rounded-lg border border-gray-200 bg-white p-6 shadow-lg">
             <AlertDialog.Title className="text-lg font-semibold">Xóa giai đoạn pha chế</AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-sm text-gray-600">Xác nhận xóa giai đoạn {deleting?.stage_order}: <strong>{deleting?.stage_name}</strong>.</AlertDialog.Description>
-            {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <AlertDialog.Cancel asChild><Button disabled={pending} className={cancelButton}>Hủy</Button></AlertDialog.Cancel>
               <Button type="button" disabled={pending} className="h-8 bg-red-700 hover:bg-red-800"

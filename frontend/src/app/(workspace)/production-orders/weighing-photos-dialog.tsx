@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Camera, ImagePlus, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ImagePreview } from "@/components/image-preview";
@@ -60,7 +61,6 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
   const [queued, setQueued] = useState<QueuedPhoto[]>([]);
   const queue = useRef<QueuedPhoto[]>([]);
   const uploadId = useRef<string | null>(null);
-  const [error, setError] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
   const [startingCamera, setStartingCamera] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -78,8 +78,10 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
   function addFiles(files: File[]) {
     if (!files.length) return;
     const message = validateWeighingPhotos([...queue.current.map(({ file }) => file), ...files]);
-    setError(message);
-    if (message) return;
+    if (message) {
+      toast.error(message);
+      return;
+    }
     queue.current = [...queue.current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))];
     uploadId.current = null;
     setQueued(queue.current);
@@ -95,11 +97,9 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
     queue.current = queue.current.filter(({ url }) => url !== photo.url);
     uploadId.current = null;
     setQueued(queue.current);
-    setError("");
   }
 
   async function startCamera() {
-    setError("");
     if (!navigator.mediaDevices?.getUserMedia) {
       captureInput.current?.click();
       return;
@@ -115,7 +115,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
       video.current.srcObject = media;
       setCameraOpen(true);
     } catch {
-      setError("Không mở được camera. Kiểm tra quyền camera hoặc chọn ảnh có sẵn.");
+      toast.error("Không mở được camera. Kiểm tra quyền camera hoặc chọn ảnh có sẵn.");
     } finally {
       setStartingCamera(false);
     }
@@ -131,7 +131,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
   function capturePhoto() {
     const source = video.current;
     if (!source?.videoWidth || !source.videoHeight) {
-      setError("Camera đang khởi động. Hãy chụp lại sau khi thấy hình ảnh.");
+      toast.info("Camera đang khởi động. Hãy chụp lại sau khi thấy hình ảnh.");
       return;
     }
     const canvas = document.createElement("canvas");
@@ -140,7 +140,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
     canvas.height = Math.round(source.videoHeight * scale);
     const context = canvas.getContext("2d");
     if (!context) {
-      setError("Không thể chụp từ camera. Vui lòng chọn ảnh có sẵn.");
+      toast.error("Không thể chụp từ camera. Vui lòng chọn ảnh có sẵn.");
       return;
     }
     context.drawImage(source, 0, 0, canvas.width, canvas.height);
@@ -149,7 +149,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
       if (!video.current) return;
       setCapturing(false);
       if (blob) addFiles([new File([blob], `${filenamePrefix}-${Date.now()}.jpg`, { type: "image/jpeg" })]);
-      else setError("Không thể chụp ảnh. Vui lòng thử lại.");
+      else toast.error("Không thể chụp ảnh. Vui lòng thử lại.");
     }, "image/jpeg", 0.92);
   }
 
@@ -161,18 +161,18 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
     data.set(uploadField, uploadId.current);
     queue.current.forEach(({ file }) => data.append("photos", file));
     stopCamera();
-    setError("");
     startTransition(async () => {
       try {
         const result = await savePhotos(data);
         if (!result.photos) {
-          setError(result.error ?? "Không thể lưu ảnh. Vui lòng thử lại.");
+          toast.error(result.error ?? "Không thể lưu ảnh. Vui lòng thử lại.");
           return;
         }
+        toast.success("Đã lưu ảnh.");
         onSaved();
         router.refresh();
       } catch {
-        setError("Không thể lưu ảnh. Vui lòng thử lại.");
+        toast.error("Không thể lưu ảnh. Vui lòng thử lại.");
       }
     });
   }
@@ -219,7 +219,6 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
             ))}
           </ul>
         )}
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <Dialog.Close asChild><Button type="button" disabled={pending} className={secondaryButton}>Đóng</Button></Dialog.Close>
           <Button type="submit" disabled={pending || startingCamera || capturing || !queued.length}>{pending ? "Đang lưu…" : `Lưu ảnh${queued.length ? ` (${queued.length})` : ""}`}</Button>

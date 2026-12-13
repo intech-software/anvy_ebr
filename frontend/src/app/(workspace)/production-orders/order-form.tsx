@@ -1,6 +1,7 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { useActionState, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,12 +33,18 @@ export function OrderForm({
   onCancel: () => void;
 }) {
   const formId = useId();
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const keyword = useSearchParams().get("q");
-  const [error, submit, pending] = useActionState(
-    (_previous: string, data: FormData) => saveProductionOrder(order?.id ?? null, listPage, data, keyword),
-    "",
-  );
+  const [, submit, pending] = useActionState(async (_previous: null, data: FormData) => {
+    const result = await saveProductionOrder(order?.id ?? null, listPage, data, keyword);
+    if (typeof result === "string") toast.error(result);
+    else {
+      toast.success(order ? "Đã cập nhật lệnh sản xuất." : "Đã thêm lệnh sản xuất.");
+      router.push(result.href);
+    }
+    return null;
+  }, null);
   const [selected, setSelected] = useState<OrderProduct | undefined>(order?.item);
   const [orderCode, setOrderCode] = useState(order?.order_code ?? "");
   const [batchNumber, setBatchNumber] = useState(order?.batch_number ?? "");
@@ -123,7 +130,6 @@ export function OrderForm({
           <input id={`${formId}-expiry-date`} name="expiry_date" type="date" min={productionDate || "1000-01-01"} max="9999-12-31" value={expiryDate} onChange={(event) => setExpiryOverride(event.target.value)} className={fieldClass} />
         </div>
       </fieldset>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" disabled={pending} onClick={onCancel} className={outlineButton}>Hủy</button>
         <Button type="submit" disabled={pending}>{pending ? "Đang lưu…" : "Lưu"}</Button>

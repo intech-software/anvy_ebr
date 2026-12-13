@@ -2,8 +2,9 @@
 
 import { AlertDialog as Dialog } from "radix-ui";
 import { Trash2 } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useState } from "react";
+import { toast } from "sonner";
 import { deleteItem } from "./actions";
 
 export function DeleteItemDialog({
@@ -42,11 +43,19 @@ export function DeleteItemDialog({
 }
 
 function DeleteForm({ id, listPage }: { id: number; listPage: number }) {
+  const router = useRouter();
   const keyword = useSearchParams().get("q");
-  const [error, submit, pending] = useActionState(() => deleteItem(id, listPage, keyword), "");
+  const [, submit, pending] = useActionState(async () => {
+    const result = await deleteItem(id, listPage, keyword);
+    if (typeof result === "string") toast.error(result);
+    else {
+      toast.success("Đã xoá hàng hoá.");
+      router.push(result.href);
+    }
+    return null;
+  }, null);
   return (
     <form action={submit} className="mt-4 space-y-3">
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex justify-end gap-2">
         <Dialog.Cancel asChild>
           <button type="button" disabled={pending} className="rounded-md border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">

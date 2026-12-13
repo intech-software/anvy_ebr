@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Loader2 } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { completeMixingRecord } from "./mixing-record-actions";
 
@@ -12,16 +13,16 @@ export function MixingRecordCompletion({ orderId, recordId, signer, signedAt, si
   signedAt: string | null;
   signedLabel: string | null;
 }) {
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
   function sign() {
-    setError("");
     startTransition(async () => {
       try {
-        setError(await completeMixingRecord(orderId, recordId));
+        const error = await completeMixingRecord(orderId, recordId);
+        if (error) toast.error(error);
+        else toast.success("Đã ký hoàn thành phiếu pha chế.");
       } catch {
-        setError("Không thể ký hoàn thành phiếu pha chế. Vui lòng thử lại.");
+        toast.error("Không thể ký hoàn thành phiếu pha chế. Vui lòng thử lại.");
       }
     });
   }
@@ -44,7 +45,6 @@ export function MixingRecordCompletion({ orderId, recordId, signer, signedAt, si
             <time dateTime={signedAt} className="mt-1 block text-xs text-gray-600">{signedLabel}</time>
           </div>
         )}
-        {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       </div>
     </footer>
   );

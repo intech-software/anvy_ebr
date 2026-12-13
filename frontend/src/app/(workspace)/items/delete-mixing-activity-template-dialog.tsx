@@ -1,9 +1,10 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertDialog } from "radix-ui";
 import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { MixingActivityTemplate } from "@/lib/mixing-activity-templates";
 import { deleteMixingActivityTemplate } from "./actions";
@@ -15,19 +16,22 @@ export function DeleteMixingActivityTemplateDialog({ itemId, itemCode, template,
   listPage?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const keyword = useSearchParams().get("q");
 
   function confirmDelete() {
-    setError("");
     startTransition(async () => {
       try {
-        const message = await deleteMixingActivityTemplate(itemId, template.id, listPage, keyword);
-        if (message) setError(message);
-        else setOpen(false);
+        const result = await deleteMixingActivityTemplate(itemId, template.id, listPage, keyword);
+        if (typeof result === "string" && result) toast.error(result);
+        else {
+          toast.success("Đã xoá biểu mẫu pha chế.");
+          setOpen(false);
+          if (typeof result !== "string") router.push(result.href);
+        }
       } catch {
-        setError("Không thể xóa biểu mẫu pha chế. Vui lòng thử lại.");
+        toast.error("Không thể xoá biểu mẫu pha chế. Vui lòng thử lại.");
       }
     });
   }
@@ -35,7 +39,6 @@ export function DeleteMixingActivityTemplateDialog({ itemId, itemCode, template,
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => {
       if (pending) return;
-      if (next) setError("");
       setOpen(next);
     }}>
       <AlertDialog.Trigger asChild>
@@ -52,7 +55,6 @@ export function DeleteMixingActivityTemplateDialog({ itemId, itemCode, template,
             Biểu mẫu phiên bản {template.version} của mã hàng {itemCode} sẽ bị xóa cùng các giai đoạn và bước tiến hành. Thao tác này không thể hoàn tác.
           </AlertDialog.Description>
           <p className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm font-medium whitespace-pre-wrap wrap-anywhere">{template.description}</p>
-          {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button type="button" disabled={pending} className="border border-gray-200 bg-white text-gray-700 hover:bg-gray-50">Hủy</Button>

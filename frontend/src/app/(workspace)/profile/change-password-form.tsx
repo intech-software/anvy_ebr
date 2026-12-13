@@ -2,6 +2,7 @@
 
 import { Eye, EyeClosed } from "lucide-react";
 import { useActionState, useState } from "react";
+import { toast } from "sonner";
 import { changePassword, type PasswordFormState } from "./actions";
 
 const fields = [
@@ -31,8 +32,13 @@ const fields = [
 type PasswordField = (typeof fields)[number]["id"];
 
 export function ChangePasswordForm() {
-  const [state, submit, pending] = useActionState<PasswordFormState, FormData>(
-    changePassword,
+  const [, submit, pending] = useActionState<PasswordFormState, FormData>(
+    async (previous, data) => {
+      const result = await changePassword(previous, data);
+      if (result.status === "success") toast.success(result.message);
+      if (result.status === "error") toast.error(result.message);
+      return result;
+    },
     { status: "idle", message: "" },
   );
   const [visibleFields, setVisibleFields] = useState<
@@ -76,14 +82,6 @@ export function ChangePasswordForm() {
         );
       })}
 
-      {state.status !== "idle" && (
-        <p
-          role={state.status === "error" ? "alert" : "status"}
-          className={state.status === "error" ? "text-sm text-red-700" : "text-sm text-green-700"}
-        >
-          {state.message}
-        </p>
-      )}
 
       <button
         type="submit"

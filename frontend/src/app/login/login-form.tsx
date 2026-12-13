@@ -1,14 +1,25 @@
 "use client";
 
 import { Eye, EyeClosed } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
+import { toast } from "sonner";
 import { login } from "./actions";
 
 const inputClass =
   "w-full rounded border border-gray-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-800";
 
 export function LoginForm() {
-  const [error, submit, pending] = useActionState(login, "");
+  const router = useRouter();
+  const [, submit, pending] = useActionState(async (_previous: null, data: FormData) => {
+    const error = await login("", data);
+    if (error) toast.error(error);
+    else {
+      toast.success("Đã đăng nhập.");
+      router.push("/");
+    }
+    return null;
+  }, null);
   const [showPassword, setShowPassword] = useState(false);
 
   return (
@@ -52,11 +63,6 @@ export function LoginForm() {
           </button>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
       <button
         type="submit"
         disabled={pending}

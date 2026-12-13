@@ -15,18 +15,15 @@ export function AddItemDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
-  const [created, setCreated] = useState(false);
 
   function changeOpen(next: boolean) {
     setOpen(next);
-    if (next) setCreated(false);
     if (initialOpen && !next) router.replace(closeHref, { scroll: false });
   }
 
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {created && <span role="status" className="text-sm text-green-700">Đã thêm hàng hoá.</span>}
         <Dialog.Trigger asChild>
           <Button type="button" className="h-8 gap-1.5 px-2.5 py-0 text-xs has-[>svg]:px-2.5">
             <Plus aria-hidden="true" className="size-3.5" />
@@ -45,10 +42,7 @@ export function AddItemDialog({
           </Dialog.Description>
           <ItemForm
             onCancel={() => changeOpen(false)}
-            onCreated={() => {
-              changeOpen(false);
-              setCreated(true);
-            }}
+            onCreated={() => changeOpen(false)}
           />
           <Dialog.Close asChild>
             <button

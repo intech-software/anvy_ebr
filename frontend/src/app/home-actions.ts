@@ -1,7 +1,6 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { fetchAuth, fetchBackend } from "@/lib/auth";
 import { accessTokenCookie, legacyAccessCookie, legacyRefreshCookie, refreshTokenCookie } from "@/lib/auth-cookies";
 
@@ -25,5 +24,4 @@ export async function logout() {
   jar.delete(refreshTokenCookie);
   jar.delete(legacyAccessCookie);
   jar.delete(legacyRefreshCookie);
-  redirect("/login");
 }

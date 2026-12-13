@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Copy, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { MixingTemplateSources } from "@/lib/mixing-activity-templates";
@@ -29,14 +30,17 @@ export function CopyMixingActivityTemplateDialog({ itemId, itemCode }: { itemId:
           <Dialog.Close asChild>
             <Button type="button" aria-label="Đóng hộp thoại" disabled={pending} className={`absolute top-3 right-3 size-8 p-0 has-[>svg]:px-0 ${outline}`}><X aria-hidden="true" className="size-4" /></Button>
           </Dialog.Close>
-          <CopyTemplateForm pending={pending} onSubmit={(sourceId, submissionId, onError) => {
+          <CopyTemplateForm pending={pending} onSubmit={(sourceId, submissionId) => {
             startTransition(async () => {
               try {
                 const error = await copyMixingActivityTemplate(itemId, sourceId, submissionId);
-                if (error) onError(error);
-                else setOpen(false);
+                if (error) toast.error(error);
+                else {
+                  toast.success("Đã sao chép biểu mẫu pha chế.");
+                  setOpen(false);
+                }
               } catch {
-                onError("Không thể sao chép biểu mẫu pha chế. Vui lòng thử lại.");
+                toast.error("Không thể sao chép biểu mẫu pha chế. Vui lòng thử lại.");
               }
             });
           }} />
@@ -48,12 +52,11 @@ export function CopyMixingActivityTemplateDialog({ itemId, itemCode }: { itemId:
 
 function CopyTemplateForm({ pending, onSubmit }: {
   pending: boolean;
-  onSubmit: (sourceId: number, submissionId: string, onError: (message: string) => void) => void;
+  onSubmit: (sourceId: number, submissionId: string) => void;
 }) {
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
   const [choice, setChoice] = useState<number>();
-  const [error, setError] = useState("");
   const [results, setResults] = useState<{ keyword: string; page: number; data: MixingTemplateSources | null }>();
   const submission = useRef<string | null>(null);
   const query = keyword.trim();
@@ -70,7 +73,6 @@ function CopyTemplateForm({ pending, onSubmit }: {
 
   function select(id: number | undefined) {
     submission.current = null;
-    setError("");
     setChoice(id);
   }
 
@@ -78,8 +80,7 @@ function CopyTemplateForm({ pending, onSubmit }: {
     event.preventDefault();
     if (!choice || pending) return;
     submission.current ??= uuid();
-    setError("");
-    onSubmit(choice, submission.current, setError);
+    onSubmit(choice, submission.current);
   }
 
   return (
@@ -108,7 +109,6 @@ function CopyTemplateForm({ pending, onSubmit }: {
           <Button type="button" disabled={pending || !shown?.data?.hasMore} className={`h-8 ${outline}`} onClick={() => { select(undefined); setPage(page + 1); }}>Trang sau</Button>
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex justify-end gap-2">
         <Dialog.Close asChild><Button type="button" disabled={pending} className={outline}>Hủy</Button></Dialog.Close>
         <Button type="submit" disabled={pending || !choice}><Copy aria-hidden="true" className="size-4" /> {pending ? "Đang copy…" : "Copy"}</Button>
