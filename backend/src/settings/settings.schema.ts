@@ -30,6 +30,11 @@ export const roleUserPermissionsSchema = z
   })
   .strict();
 
+export const roleUserPermissionSchema = z.strictObject({
+  permission: z.enum(userManagementPermissionNames),
+  granted: z.boolean(),
+});
+
 export const scopedRoleAssignmentSchema = z.union([
   z.strictObject({ userId: z.int32().positive(), assigned: z.boolean() }),
   z.strictObject({

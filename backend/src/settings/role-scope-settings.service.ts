@@ -1,12 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import {
-  isRetiredUserPermission,
-  userManagementPermissionNames,
-} from '../access-control/user-permissions';
+import { userManagementPermissionNames } from '../access-control/user-permissions';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 
+type UserPermission = (typeof userManagementPermissionNames)[number];
 const allowedPermissions: ReadonlySet<string> = new Set(
   userManagementPermissionNames,
 );
@@ -15,18 +13,39 @@ const allowedPermissions: ReadonlySet<string> = new Set(
 export class RoleScopeSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async updatePermissions(
+  updatePermissions(actorId: number, roleId: number, requested: string[]) {
+    return this.changePermissions(actorId, roleId, (name) =>
+      requested.includes(name),
+    );
+  }
+
+  setPermission(
     actorId: number,
     roleId: number,
-    requested: string[],
+    permission: UserPermission,
+    granted: boolean,
+  ) {
+    return this.changePermissions(actorId, roleId, (name, previous) =>
+      name === permission ? granted : previous.includes(name),
+    );
+  }
+
+  private async changePermissions(
+    actorId: number,
+    roleId: number,
+    isGranted: (permission: UserPermission, previous: string[]) => boolean,
   ) {
     await this.prisma.$transaction(async (tx) => {
       const role = await this.lockRole(tx, roleId);
-      const previous = role.permissions.filter((name) =>
-        allowedPermissions.has(name),
-      );
+      const links = await tx.rolePermissions.findMany({
+        where: { role_id: roleId },
+        select: { permission: { select: { name: true } } },
+      });
+      const previous = links
+        .map(({ permission }) => permission.name)
+        .filter((name) => allowedPermissions.has(name));
       const next: string[] = userManagementPermissionNames.filter((name) =>
-        requested.includes(name),
+        isGranted(name, previous),
       );
       const removed = previous.filter((name) => !next.includes(name));
       const added = next.filter((name) => !previous.includes(name));
@@ -109,15 +128,6 @@ export class RoleScopeSettingsService {
       SELECT name FROM roles WHERE id = ${roleId} FOR UPDATE
     `;
     if (!role) throw new NotFoundException('Role not found');
-    const links = await tx.rolePermissions.findMany({
-      where: { role_id: roleId },
-      select: { permission: { select: { name: true } } },
-    });
-    return {
-      ...role,
-      permissions: links
-        .map(({ permission }) => permission.name)
-        .filter((name) => !isRetiredUserPermission(name)),
-    };
+    return role;
   }
 }

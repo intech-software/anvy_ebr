@@ -13,10 +13,10 @@ import type { z } from 'zod';
 import {
   AccessControlService,
   getAssignedAccess,
+  roleAccessSelect,
   userAccessSelect,
 } from '../access-control/access-control.service';
 import {
-  isRetiredUserPermission,
   userManagementPermissionNames,
   userPermissions,
 } from '../access-control/user-permissions';
@@ -68,14 +68,14 @@ export class SettingsService {
     return { departments };
   }
 
-  async listUsers(actorId: number) {
+  async listUsers(actorId: number, department?: string) {
     const access = await this.accessControl.getUserAccess(actorId);
     if (!access) throw new UnauthorizedException();
 
     const canReadAll = access.permissions.has(userPermissions.list);
     const [users, roles] = await Promise.all([
       this.prisma.users.findMany({
-        where: canReadAll ? undefined : { id: actorId },
+        where: { id: canReadAll ? undefined : actorId, department },
         orderBy: { username: 'asc' },
         select: { ...userProfileSelect, avatar: true, ...userAccessSelect },
       }),
@@ -93,14 +93,16 @@ export class SettingsService {
         return {
           ...profile,
           roles: userRoles.map(({ role: { id, name } }) => ({ id, name })),
-          canUpdate: manage,
-          canDelete: manage && profile.id !== actorId,
+          canUpdate: manage && access.permissions.has(userPermissions.update),
+          canDelete:
+            manage &&
+            profile.id !== actorId &&
+            access.permissions.has(userPermissions.delete),
         };
       }),
       canReadAll,
       assignableRoles: roles,
-      // Keep the field for clients that still use it to enable the add button.
-      canCreate: true,
+      canCreate: access.permissions.has(userPermissions.create),
     };
   }
 
@@ -109,14 +111,12 @@ export class SettingsService {
       orderBy: { name: 'asc' },
       select: {
         ...roleDetailsSelect,
-        rolePermissions: { select: { permission: { select: { name: true } } } },
+        rolePermissions: roleAccessSelect.rolePermissions,
       },
     });
     return {
       roles: roles.map(({ rolePermissions: links, ...role }) => {
-        const names = links
-          .map(({ permission }) => permission.name)
-          .filter((name) => !isRetiredUserPermission(name));
+        const names = links.map(({ permission }) => permission.name);
         const userPermissions = userManagementPermissionNames.filter(
           (permission) => names.includes(permission),
         );
@@ -261,6 +261,7 @@ export class SettingsService {
   }
 
   async createUser(actorId: number, input: z.infer<typeof newUserSchema>) {
+    await this.accessControl.requirePermission(actorId, userPermissions.create);
     const { department, password, roleIds, ...profile } = input;
     const loginPassword =
       password ?? `Aa1!${randomBytes(18).toString('base64url')}`;
@@ -331,6 +332,7 @@ export class SettingsService {
             tx,
             actorId,
             id,
+            userPermissions.update,
           );
           const { department, roleIds, ...profile } = input;
           const currentRoles = userRoles.map(({ role }) => role.id);
@@ -401,6 +403,7 @@ export class SettingsService {
         tx,
         actorId,
         id,
+        userPermissions.delete,
       );
       await tx.users.delete({ where: { id } });
       await writeAuditLog(tx, {
@@ -444,6 +447,7 @@ export class SettingsService {
     tx: Prisma.TransactionClient,
     actorId: number,
     id: number,
+    permission: string,
   ) {
     if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
       throw new NotFoundException('User not found');
@@ -453,8 +457,11 @@ export class SettingsService {
     `;
     if (!locked) throw new NotFoundException('User not found');
 
-    const actor = await this.accessControl.getUserAccess(actorId, tx);
-    if (!actor) throw new UnauthorizedException();
+    const actor = await this.accessControl.requirePermission(
+      actorId,
+      permission,
+      tx,
+    );
     if (actorId !== id && !actor.permissions.has(userPermissions.list)) {
       throw new ForbiddenException('Cannot manage another user');
     }

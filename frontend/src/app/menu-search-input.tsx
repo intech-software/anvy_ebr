@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { Input } from "@/components/ui/input";
 import { menuKeyword, menuSearch, type SearchableMenu } from "@/lib/menu-search";
+import { clearSettingsDetail, hasSettingsDetail } from "@/lib/settings-navigation";
 
 export function MenuSearchInput({ path, onKeyword, placeholder = "Tìm kiếm" }: {
   path: SearchableMenu;
@@ -37,10 +38,7 @@ export function MenuSearchInput({ path, onKeyword, placeholder = "Tìm kiếm" }
     if (value) next.set(parameter, value);
     else next.delete(parameter);
     next.delete("page");
-    if (path === "/setting") {
-      next.delete("user");
-      next.delete("role");
-    }
+    if (path === "/setting") clearSettingsDetail(next);
     setSubmitted(value);
     router.replace(next.size ? `${path}?${next}` : path, { scroll: false });
   }, [parameter, params, path, router]);
@@ -57,7 +55,7 @@ export function MenuSearchInput({ path, onKeyword, placeholder = "Tìm kiếm" }
       onSubmit={(event) => {
         event.preventDefault();
         const value = menuKeyword(draft, limit);
-        if (value !== keyword || (path === "/setting" && (params.has("user") || params.has("role")))) {
+        if (value !== keyword || (path === "/setting" && hasSettingsDetail(params))) {
           search(value);
         } else if (path === "/connection-history") {
           void mutate((key) => typeof key === "string" && key.startsWith("/api/connection-history?")).catch(() => null);

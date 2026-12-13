@@ -9,16 +9,25 @@ import {
   HttpCode,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { AuthService } from '../auth/auth.service';
 import { RoleScopeSettingsService } from './role-scope-settings.service';
 import {
   departmentSchema,
   newRoleSchema,
   newUserSchema,
+  roleUserPermissionSchema,
   roleUserPermissionsSchema,
   scopedRoleAssignmentSchema,
   userProfileSchema,
@@ -48,9 +57,15 @@ export class SettingsController {
   @Get('users')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Lấy danh sách người dùng cho trang Cài đặt' })
-  async listUsers(@Headers('authorization') authorization?: string) {
+  @ApiQuery({ name: 'department', required: false, type: String })
+  async listUsers(
+    @Headers('authorization') authorization?: string,
+    @Query('department') department?: string,
+  ) {
     const actorId = await this.auth.getSessionUserId(authorization);
-    return this.settings.listUsers(actorId);
+    const filter = departmentSchema.shape.name.optional().safeParse(department);
+    if (!filter.success) throw new BadRequestException('Invalid department');
+    return this.settings.listUsers(actorId, filter.data);
   }
 
   @Get('roles')
@@ -123,6 +138,25 @@ export class SettingsController {
       actorId,
       id,
       data.data.permissions,
+    );
+  }
+
+  @Patch('roles/:id/user-permissions')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Cấp hoặc gỡ một quyền người dùng của vai trò' })
+  async setUserPermission(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const data = roleUserPermissionSchema.safeParse(body);
+    if (!data.success) throw new BadRequestException('Invalid user permission');
+    await this.scopedRoles.setPermission(
+      actorId,
+      id,
+      data.data.permission,
+      data.data.granted,
     );
   }
 

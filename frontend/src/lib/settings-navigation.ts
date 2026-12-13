@@ -10,9 +10,19 @@ export function resolveSettingsSection(section: string | string[] | null | undef
   return settingsSections.find(({ key }) => key === section) ?? settingsSections[0];
 }
 
-export function settingsDirectoryHref(section: "users" | "roles", keyword: string, id?: number) {
+const settingsDetailParams = { users: "user", roles: "role", departments: "department" } as const;
+
+export function settingsDirectoryHref(section: keyof typeof settingsDetailParams, keyword: string, id?: number | string) {
   const params = new URLSearchParams({ section });
-  if (id !== undefined) params.set(section === "users" ? "user" : "role", String(id));
+  if (id !== undefined) params.set(settingsDetailParams[section], String(id));
   if (keyword) params.set("q", keyword);
   return `/setting?${params}`;
+}
+
+export function clearSettingsDetail(params: URLSearchParams) {
+  for (const name of Object.values(settingsDetailParams)) params.delete(name);
+}
+
+export function hasSettingsDetail(params: Pick<URLSearchParams, "has">) {
+  return Object.values(settingsDetailParams).some((name) => params.has(name));
 }

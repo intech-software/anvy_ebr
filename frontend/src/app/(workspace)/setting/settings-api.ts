@@ -25,7 +25,10 @@ export const settingsUsersSchema = z.object({
     canDelete: z.boolean(),
   })),
   canReadAll: z.boolean(),
-  assignableRoles: z.array(userRoleSchema.extend({ description: z.string().nullable().default(null) })).nullable().default(null),
+  canCreate: z.boolean().default(false),
+  assignableRoles: z.array(userRoleSchema.extend({
+    description: z.string().nullable().default(null),
+  })).nullable().default(null),
 });
 
 export type SettingsUsersData = z.infer<typeof settingsUsersSchema>;
@@ -36,6 +39,7 @@ export const settingsRolesSchema = z.object({
     name: z.string(),
     description: z.string().nullable(),
     permissionCount: z.number().int().nonnegative(),
+    userPermissions: z.array(z.string()).default([]),
   })),
 });
 
@@ -43,14 +47,15 @@ export type SettingsRolesData = z.infer<typeof settingsRolesSchema>;
 
 type SettingsPath =
   | "" | "/users" | "/departments" | "/roles"
+  | `/users?${string}`
   | `/users/${number}`
   | `/roles/${number}`
-  | `/roles/${number}/user-assignment`;
+  | `/roles/${number}/${"user-assignment" | "user-permissions"}`;
 
 export async function fetchSettings(
   path: SettingsPath = "",
   body?: Record<string, unknown>,
-  method?: "POST" | "PUT" | "DELETE",
+  method?: "POST" | "PUT" | "PATCH" | "DELETE",
 ) {
   const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");

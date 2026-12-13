@@ -43,6 +43,16 @@ export async function deleteRole(id: number): Promise<SettingsFormState> {
   return { status: "error", message: "Không thể xoá vai trò. Vui lòng thử lại." };
 }
 
+export async function setRoleUserPermission(roleId: number, permission: string, granted: boolean): Promise<SettingsFormState> {
+  const response = await fetchSettings(`/roles/${roleId}/user-permissions`, { permission, granted }, "PATCH");
+  if (response?.ok) {
+    refresh();
+    return { status: "success", message: "Đã lưu quyền người dùng." };
+  }
+  if (response?.status === 404) return { status: "error", message: "Vai trò không còn tồn tại." };
+  return { status: "error", message: "Không thể lưu quyền người dùng. Vui lòng thử lại." };
+}
+
 export async function setUserRole(userId: number, roleId: number, assigned: boolean): Promise<SettingsFormState> {
   const response = await fetchSettings(`/roles/${roleId}/user-assignment`, { userId, assigned }, "PUT");
   if (response?.ok) {
@@ -77,6 +87,7 @@ export async function addUser(data: FormData): Promise<SettingsFormState> {
       : { status: "error", message: "Tài khoản đã được tạo nhưng không nhận được mật khẩu đăng nhập." };
   }
   if (response?.status === 409) return { status: "error", message: "Tên đăng nhập hoặc email đã tồn tại." };
+  if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền thêm người dùng." };
   if (response?.status === 400) return { status: "error", message: "Vui lòng kiểm tra thông tin người dùng, phòng ban và vai trò." };
   return { status: "error", message: "Không thể thêm người dùng. Vui lòng thử lại." };
 }

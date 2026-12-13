@@ -1,7 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
-import { isRetiredUserPermission } from './user-permissions';
 
 export const roleAccessSelect = {
   id: true,
@@ -24,11 +27,9 @@ export function getAssignedAccess(
   return {
     roles: new Set(roles.map(({ name }) => name)),
     permissions: new Set(
-      roles
-        .flatMap(({ rolePermissions }) =>
-          rolePermissions.map(({ permission }) => permission.name),
-        )
-        .filter((name) => !isRetiredUserPermission(name)),
+      roles.flatMap(({ rolePermissions }) =>
+        rolePermissions.map(({ permission }) => permission.name),
+      ),
     ),
   };
 }
@@ -43,5 +44,16 @@ export class AccessControlService {
       select: userAccessSelect,
     });
     return user ? getAssignedAccess(user) : null;
+  }
+
+  async requirePermission(
+    id: number,
+    permission: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const access = await this.getUserAccess(id, db);
+    if (!access) throw new UnauthorizedException();
+    if (!access.permissions.has(permission)) throw new ForbiddenException();
+    return access;
   }
 }

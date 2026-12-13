@@ -1,25 +1,27 @@
 import { menuKeyword, menuSearch } from "@/lib/menu-search";
 import { resolveSettingsSection } from "@/lib/settings-navigation";
-import { addDepartment } from "./actions";
-import { DepartmentFields } from "./forms";
+import { DepartmentsPanel } from "./departments-panel";
 import { RolesPanel } from "./roles-panel";
 import {
   fetchSettings, settingsRolesSchema, settingsSchema, settingsUsersSchema,
   type SettingsData, type SettingsRolesData, type SettingsUsersData,
 } from "./settings-api";
-import { SettingsCatalog } from "./settings-catalog";
 import { UsersPanel } from "./users-panel";
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string | string[]; user?: string | string[]; role?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{ section?: string | string[]; user?: string | string[]; role?: string | string[]; department?: string | string[]; q?: string | string[] }>;
 }) {
-  const { section, user, role, q } = await searchParams;
+  const { section, user, role, department, q } = await searchParams;
   const active = resolveSettingsSection(section).key;
+  const selectedDepartment = typeof department === "string" ? department : undefined;
+  const departmentUsersPath = active === "departments" && selectedDepartment
+    ? `/users?${new URLSearchParams({ department: selectedDepartment })}` as const
+    : null;
   const [response, usersResponse, rolesResponse] = await Promise.all([
     active === "roles" ? null : fetchSettings(),
-    active === "users" ? fetchSettings("/users") : null,
+    active === "users" ? fetchSettings("/users") : departmentUsersPath ? fetchSettings(departmentUsersPath) : null,
     active === "roles" ? fetchSettings("/roles") : null,
   ]);
   const settings = settingsSchema.safeParse(
@@ -33,13 +35,14 @@ export default async function SettingsPage({
   );
 
   return (
-    <section className={active === "departments" ? "m-2 min-h-[calc(100%_-_1rem)] rounded-lg bg-white p-3 shadow-sm" : "m-2 h-[calc(100%_-_1rem)] min-h-0"}>
+    <section className="m-2 h-[calc(100%_-_1rem)] min-h-0">
       <SettingsContent
         departments={settings.data?.departments ?? null}
         userList={userList.data}
         roleList={roleList.data}
         selectedUser={typeof user === "string" ? user : undefined}
         selectedRole={typeof role === "string" ? role : undefined}
+        selectedDepartment={selectedDepartment}
         keyword={menuKeyword(Array.isArray(q) ? q[0] : q, menuSearch["/setting"].limit)}
         active={active}
       />
@@ -48,13 +51,14 @@ export default async function SettingsPage({
 }
 
 function SettingsContent({
-  departments, userList, roleList, selectedUser, selectedRole, keyword, active,
+  departments, userList, roleList, selectedUser, selectedRole, selectedDepartment, keyword, active,
 }: {
   departments: SettingsData["departments"] | null;
   userList: SettingsUsersData | undefined;
   roleList: SettingsRolesData | undefined;
   selectedUser?: string;
   selectedRole?: string;
+  selectedDepartment?: string;
   keyword: string;
   active: ReturnType<typeof resolveSettingsSection>["key"];
 }) {
@@ -62,17 +66,12 @@ function SettingsContent({
     <>
       {active === "roles" && <RolesPanel data={roleList} keyword={keyword} selectedId={selectedRole} />}
       {active === "departments" && (
-        <SettingsCatalog
-          key="departments"
-          title="Phòng ban"
-          rows={departments}
-          rowKey="name"
-          columns={[{ key: "name", label: "Tên phòng ban", width: "40%" }, { key: "description", label: "Mô tả" }]}
+        <DepartmentsPanel
+          departments={departments}
           keyword={keyword}
-          addAction={addDepartment}
-        >
-          <DepartmentFields />
-        </SettingsCatalog>
+          selectedName={selectedDepartment}
+          members={userList && { users: userList.users, canReadAll: userList.canReadAll }}
+        />
       )}
       {active === "users" && <UsersPanel users={userList} departments={departments} keyword={keyword} selectedId={selectedUser} />}
     </>

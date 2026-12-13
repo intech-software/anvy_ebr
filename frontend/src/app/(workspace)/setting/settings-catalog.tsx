@@ -1,9 +1,8 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronRight, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import type { SettingsFormState } from "./actions";
 
@@ -16,20 +15,19 @@ type CatalogProps<Key extends string, Row extends Record<Key, string | null>> = 
   title: string;
   rows: Row[] | null;
   rowKey: keyof Row;
-  columns: { key: Key; label: string; width?: string }[];
+  searchKeys: readonly Key[];
   keyword: string;
   addAction: (data: FormData) => Promise<SettingsFormState>;
   addDisabled?: boolean;
   children: ReactNode;
   notice?: ReactNode;
-  directory?: { href: string; renderRow: (row: Row) => ReactNode };
+  directory: { href: string; renderRow: (row: Row) => ReactNode };
   feedback?: string;
 };
 
 export function SettingsCatalog<Key extends string, Row extends Record<Key, string | null>>({
-  title, rows, rowKey, columns, keyword, addAction, addDisabled, children, notice, directory, feedback,
+  title, rows, rowKey, searchKeys, keyword, addAction, addDisabled, children, notice, directory, feedback,
 }: CatalogProps<Key, Row>) {
-  const router = useRouter();
   const titleId = useId();
   const subject = title.toLocaleLowerCase("vi");
   const addLabel = `Thêm ${subject}`;
@@ -37,11 +35,10 @@ export function SettingsCatalog<Key extends string, Row extends Record<Key, stri
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [initialPassword, setInitialPassword] = useState<string | null>(null);
-  const [refreshing, startRefresh] = useTransition();
   const [saving, startSave] = useTransition();
   const query = keyword.toLocaleLowerCase("vi");
   const visibleRows = rows?.filter((row) =>
-    columns.some(({ key }) => row[key]?.normalize("NFC").toLocaleLowerCase("vi").includes(query)),
+    searchKeys.some((key) => row[key]?.normalize("NFC").toLocaleLowerCase("vi").includes(query)),
   ) ?? [];
 
   function changeOpen(next: boolean) {
@@ -72,90 +69,43 @@ export function SettingsCatalog<Key extends string, Row extends Record<Key, stri
 
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
-      <section aria-labelledby={titleId} className={`min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white ${directory ? "flex h-full flex-col" : ""}`}>
-        <header className={`shrink-0 space-y-3 border-b border-gray-200 ${directory ? "px-3 py-2" : "p-4"}`}>
+      <section aria-labelledby={titleId} className="flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white">
+        <header className="shrink-0 space-y-3 border-b border-gray-200 px-3 py-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {directory ? (
-              <h2 id={titleId} className="flex items-center gap-2 text-sm font-semibold">
-                <ChevronRight aria-hidden="true" className="size-4 text-gray-500" />
-                <Link href={directory.href} scroll={false} className="hover:underline">{title}</Link>
-              </h2>
-            ) : <h2 id={titleId} className="text-xl font-semibold">{title}</h2>}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label={`Tải lại danh sách ${subject}`}
-                title="Tải lại"
-                disabled={refreshing}
-                onClick={() => startRefresh(() => router.refresh())}
-                className={`${outlineButton} w-9 px-0`}
-              >
-                <RefreshCw aria-hidden="true" className={`size-4 ${refreshing ? "motion-safe:animate-spin" : ""}`} />
+            <h2 id={titleId} className="flex items-center gap-2 text-sm font-semibold">
+              <ChevronRight aria-hidden="true" className="size-4 text-gray-500" />
+              <Link href={directory.href} scroll={false} className="hover:underline">{title}</Link>
+            </h2>
+            <Dialog.Trigger asChild>
+              <button type="button" disabled={addDisabled} className={primaryButton}>
+                <Plus aria-hidden="true" className="size-4" />
+                Thêm mới
               </button>
-              <Dialog.Trigger asChild>
-                <button type="button" disabled={addDisabled} className={primaryButton}>
-                  <Plus aria-hidden="true" className="size-4" />
-                  {directory ? "Thêm mới" : addLabel}
-                </button>
-              </Dialog.Trigger>
-            </div>
+            </Dialog.Trigger>
           </div>
           {(feedback || message) && <p role="status" className="text-sm text-green-700">{feedback || message}</p>}
         </header>
 
-        <div aria-busy={refreshing} className={directory ? "min-h-0 flex-1 overflow-auto p-2" : "p-4"}>
+        <div className="min-h-0 flex-1 overflow-auto p-2">
           {notice}
           {rows === null ? (
             <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               Không thể tải danh sách {subject}.
             </p>
-          ) : directory ? (
-            visibleRows.length ? (
-              <ul className="space-y-1">
-                {visibleRows.map((row) => <li key={String(row[rowKey])}>{directory.renderRow(row)}</li>)}
-              </ul>
-            ) : (
-              <p className="p-4 text-center text-sm text-gray-600">{query ? `Không tìm thấy ${subject} phù hợp.` : `Chưa có ${subject}.`}</p>
-            )
+          ) : visibleRows.length ? (
+            <ul className="space-y-1">
+              {visibleRows.map((row) => <li key={String(row[rowKey])}>{directory.renderRow(row)}</li>)}
+            </ul>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-left text-sm">
-                <thead className="border-b border-gray-200">
-                  <tr>
-                    {columns.map(({ key, label, width }) => (
-                      <th key={key} scope="col" style={{ width }} className="px-2 py-2 font-medium">
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {visibleRows.length ? visibleRows.map((row) => (
-                    <tr key={String(row[rowKey])} className="align-top hover:bg-gray-50">
-                      {columns.map(({ key }, index) => (
-                        <td key={key} className={`wrap-break-word px-2 py-3 ${index === 0 ? "font-medium" : "text-gray-600"}`}>
-                          {row[key] || "—"}
-                        </td>
-                      ))}
-                    </tr>
-                  )) : (
-                    <tr>
-                    <td colSpan={columns.length} className="h-32 px-2 text-center text-gray-600">
-                        {query ? `Không tìm thấy ${subject} phù hợp.` : `Chưa có ${subject}.`}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <p className="p-4 text-center text-sm text-gray-600">{query ? `Không tìm thấy ${subject} phù hợp.` : `Chưa có ${subject}.`}</p>
           )}
         </div>
       </section>
 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
-        <Dialog.Content className={`fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg ${columns.length > 2 ? "max-w-xl" : "max-w-lg"}`}>
-          <Dialog.Title className={`mb-4 text-lg font-semibold ${directory ? "px-6 text-center" : "pr-8"}`}>{initialPassword ? message : addLabel}</Dialog.Title>
+        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg">
+          <Dialog.Title className="mb-4 px-6 text-center text-lg font-semibold">{initialPassword ? message : addLabel}</Dialog.Title>
           {initialPassword ? (
             <div className="space-y-4">
               <Dialog.Description className="text-sm text-gray-700">Lưu lại mật khẩu đăng nhập ban đầu trước khi đóng.</Dialog.Description>

@@ -35,16 +35,10 @@ export function UsersPanel({ users, departments, keyword, selectedId }: { users?
       title="Người dùng"
       rows={users?.users ?? null}
       rowKey="id"
-      columns={[
-        { key: "username", label: "Tên đăng nhập" },
-        { key: "name", label: "Họ và tên" },
-        { key: "email", label: "Email", width: "25%" },
-        { key: "department", label: "Phòng ban" },
-        { key: "position", label: "Chức vụ" },
-      ]}
+      searchKeys={["username", "name", "email", "department", "position"]}
       keyword={keyword}
       addAction={(data) => { setFeedback(null); return addUser(data); }}
-      addDisabled={!departments?.length}
+      addDisabled={!departments?.length || !users?.canCreate}
       feedback={feedback?.id === undefined ? feedback?.message : undefined}
       directory={{ href: listHref, renderRow: (user) => (
         <SettingsDirectoryItem href={settingsDirectoryHref("users", keyword, user.id)} selected={user.id === selected?.id}>

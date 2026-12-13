@@ -68,7 +68,7 @@ export function HomeShell({ user, children }: { user: SessionUser; children: Rea
           <Link href="/" aria-label="Trang chủ" title="Trang chủ" onClick={closeMobileMenu} className="shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
             <Image src="/brand/logo_anvy.svg" alt="Logo Anvy" width={470} height={568} className="h-5 w-auto" />
           </Link>
-          <h1 className={inSettings ? "sr-only text-xl md:not-sr-only" : "hidden text-xl md:block"}>{inSettings ? "CÀI ĐẶT" : "HỒ SƠ LÔ"}</h1>
+          <h1 className={`text-base ${inSettings ? "sr-only md:not-sr-only" : "hidden md:block"}`}>{inSettings ? "CÀI ĐẶT" : "HỒ SƠ LÔ"}</h1>
         </div>
 
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
