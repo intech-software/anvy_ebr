@@ -173,9 +173,6 @@ export default async function Home({
                         openHref={href(page, selected.id, "edit")}
                         closeHref={detailHref}
                       />
-                      <a href={`/api/production-orders/${selected.id}/weighing-report`} download aria-label="Xuất PDF ảnh cân" title="Xuất PDF ảnh cân" className="grid size-8 shrink-0 place-items-center rounded-md border border-gray-200 bg-white text-slate-900 shadow-xs hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600">
-                        <Download aria-hidden="true" className="size-3.5" />
-                      </a>
                       <DeleteOrderDialog key={`delete-${selected.id}`} order={selected} listPage={page} />
                     </>
                   )}
@@ -293,6 +290,10 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><FileText aria-hidden="true" className="size-5" /></span>
           Phiếu pha chế
         </Link>
+        <a href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+          <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Download aria-hidden="true" className="size-5" /></span>
+          Tải ảnh xuống
+        </a>
       </div>
       <dl className="space-y-4 py-4 text-sm">
         {fields.map(([label, value]) => (

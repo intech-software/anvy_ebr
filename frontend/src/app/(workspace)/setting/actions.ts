@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { fetchSettings } from "./settings-api";
+import { userEmailSchema } from "./user-email";
 
 export type SettingsFormState =
   | { status: "error"; message: string }
@@ -78,7 +79,10 @@ export async function addDepartment(data: FormData): Promise<SettingsFormState> 
 }
 
 export async function addUser(data: FormData): Promise<SettingsFormState> {
-  const response = await fetchSettings("/users", userProfile(data));
+  const email = userEmailSchema.safeParse(data.get("email") ?? "");
+  if (!email.success) return { status: "error", message: email.error.issues[0].message };
+
+  const response = await fetchSettings("/users", userProfile(data, email.data));
   if (response?.ok) {
     const account = createdUserSchema.safeParse(await response.json().catch(() => null));
     refresh();
@@ -92,11 +96,11 @@ export async function addUser(data: FormData): Promise<SettingsFormState> {
   return { status: "error", message: "Không thể thêm người dùng. Vui lòng thử lại." };
 }
 
-function userProfile(data: FormData) {
+function userProfile(data: FormData, email: string | null) {
   return {
     username: data.get("username"),
     name: data.get("name"),
-    email: data.get("email"),
+    email,
     position: data.get("position"),
     department: data.get("department"),
     roleIds: data.has("editRoles") ? data.getAll("roleId").map(Number) : undefined,
@@ -104,7 +108,10 @@ function userProfile(data: FormData) {
 }
 
 export async function updateUser(id: number, data: FormData): Promise<SettingsFormState> {
-  const response = await fetchSettings(`/users/${id}`, userProfile(data), "PUT");
+  const email = userEmailSchema.safeParse(data.get("email") ?? "");
+  if (!email.success) return { status: "error", message: email.error.issues[0].message };
+
+  const response = await fetchSettings(`/users/${id}`, userProfile(data, email.data), "PUT");
   if (response?.ok) {
     refresh();
     return { status: "success", message: "Đã cập nhật người dùng." };

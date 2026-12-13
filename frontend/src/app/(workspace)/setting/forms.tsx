@@ -1,20 +1,21 @@
+import { useState, type SyntheticEvent } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { SettingsUsersData } from "./settings-api";
+import { userEmailSchema } from "./user-email";
 
 const input = "w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const userFields: {
   name: "username" | "name" | "email" | "position";
   label: string;
-  type: "text" | "email";
   required?: boolean;
   min?: number;
   max: number;
 }[] = [
-  { name: "username", label: "Tên đăng nhập", type: "text", required: true, min: 2, max: 50 },
-  { name: "name", label: "Họ và tên", type: "text", max: 191 },
-  { name: "email", label: "Email", type: "email", max: 191 },
-  { name: "position", label: "Chức vụ", type: "text", max: 191 },
+  { name: "username", label: "Tên đăng nhập", required: true, min: 2, max: 50 },
+  { name: "name", label: "Họ và tên", max: 191 },
+  { name: "email", label: "Email", max: 191 },
+  { name: "position", label: "Chức vụ", max: 191 },
 ];
 
 export function RoleFields({ role }: { role?: { name: string; description: string | null } }) {
@@ -55,24 +56,45 @@ export function UserFields({
   user?: SettingsUsersData["users"][number];
 }) {
   const prefix = user ? `edit-user-${user.id}` : "new-user";
+  const emailErrorId = `${prefix}-email-error`;
+  const [emailError, setEmailError] = useState("");
+
+  function validateEmail({ currentTarget }: SyntheticEvent<HTMLInputElement>) {
+    const result = userEmailSchema.safeParse(currentTarget.value);
+    const message = result.success ? "" : result.error.issues[0].message;
+    currentTarget.setCustomValidity(message);
+    setEmailError(message);
+  }
+
   return (
     <>
       <div className="grid grid-cols-1 gap-4">
-        {userFields.map((field) => (
-          <div key={field.name}>
-            <label htmlFor={`${prefix}-${field.name}`} className="mb-1 block text-sm font-medium">{field.label}</label>
-            <Input
-              id={`${prefix}-${field.name}`}
-              name={field.name}
-              type={field.type}
-              defaultValue={user?.[field.name] ?? ""}
-              required={field.required}
-              minLength={field.min}
-              maxLength={field.max}
-              autoComplete="off"
-            />
-          </div>
-        ))}
+        {userFields.map((field) => {
+          const isEmail = field.name === "email";
+          const error = isEmail ? emailError : "";
+          return (
+            <div key={field.name}>
+              <label htmlFor={`${prefix}-${field.name}`} className="mb-1 block text-sm font-medium">{field.label}</label>
+              <Input
+                id={`${prefix}-${field.name}`}
+                name={field.name}
+                type={isEmail ? "email" : "text"}
+                defaultValue={user?.[field.name] ?? ""}
+                required={field.required}
+                minLength={field.min}
+                maxLength={field.max}
+                autoComplete="off"
+                onChange={isEmail ? validateEmail : undefined}
+                onBlur={isEmail ? validateEmail : undefined}
+                onInvalid={isEmail ? validateEmail : undefined}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? emailErrorId : undefined}
+                className="aria-invalid:border-red-600"
+              />
+              {error && <p id={emailErrorId} className="mt-1 text-sm text-red-700">{error}</p>}
+            </div>
+          );
+        })}
         <div>
           <label htmlFor={`${prefix}-department`} className="mb-1 block text-sm font-medium">Phòng ban</label>
           <select id={`${prefix}-department`} name="department" defaultValue={user?.department ?? ""} required className={input}>

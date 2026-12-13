@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { KeyRound, ShieldCheck, SquarePen, Trash2 } from "lucide-react";
+import { ShieldCheck, SquarePen, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AlertDialog } from "radix-ui";
 import { useState, useTransition, type FormEvent } from "react";
@@ -57,11 +57,6 @@ export function RolesPanel({ data, keyword, selectedId }: { data?: SettingsRoles
   return <SettingsDirectory list={list} detail={selectedId ? (
     <>
       <SettingsDetailHeader title="Vai trò" item={selected?.name} listHref={listHref}>
-        {selected && (
-          <a href={`#${userPermissionsId}`} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-800 outline-none hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-600">
-            <KeyRound aria-hidden="true" className="size-4" /> Quyền
-          </a>
-        )}
         {selected && <RoleActions key={selected.id} role={selected} onDelete={() => router.replace(listHref, { scroll: false })} />}
       </SettingsDetailHeader>
       <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
