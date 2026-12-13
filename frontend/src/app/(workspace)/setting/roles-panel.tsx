@@ -17,13 +17,7 @@ import { SettingsDetailHeader, SettingsDirectory, SettingsDirectoryItem } from "
 const overlay = "fixed inset-0 z-40 bg-black/45";
 const content = "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md -translate-1/2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg";
 const cancel = "border border-gray-200 bg-white text-gray-900 hover:bg-gray-50";
-const userPermissionsId = "role-user-permissions";
-const userPermissionOptions = [
-  { key: "users.list", label: "Xem danh sách người dùng" },
-  { key: "users.create", label: "Thêm người dùng" },
-  { key: "users.update", label: "Sửa người dùng" },
-  { key: "users.delete", label: "Xoá người dùng" },
-];
+const rolePermissionsId = "role-permissions";
 
 export function RolesPanel({ data, keyword, selectedId }: { data?: SettingsRolesData; keyword: string; selectedId?: string }) {
   const router = useRouter();
@@ -74,7 +68,7 @@ export function RolesPanel({ data, keyword, selectedId }: { data?: SettingsRoles
                 <dd className="font-medium tabular-nums">{selected.permissionCount}</dd>
               </dl>
             </section>
-            <RoleUserPermissions key={selected.id} role={selected} />
+            <RolePermissions key={selected.id} role={selected} permissions={data?.permissions ?? []} />
           </div>
         ) : <p role="alert" className="text-sm text-red-700">Không thể mở thông tin vai trò này.</p>}
       </div>
@@ -82,22 +76,28 @@ export function RolesPanel({ data, keyword, selectedId }: { data?: SettingsRoles
   ) : undefined} />;
 }
 
-function RoleUserPermissions({ role }: { role: SettingsRolesData["roles"][number] }) {
+function RolePermissions({ role, permissions }: {
+  role: SettingsRolesData["roles"][number];
+  permissions: SettingsRolesData["permissions"];
+}) {
+  const granted = new Set(role.permissionNames);
   return (
-    <section aria-labelledby={userPermissionsId} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+    <section aria-labelledby={rolePermissionsId} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
       <header className="border-b border-gray-200 bg-slate-50 px-4 py-3">
-        <h3 id={userPermissionsId} tabIndex={-1} className="scroll-mt-4 font-semibold focus-visible:outline-2 focus-visible:outline-blue-600">Quyền quản lý người dùng</h3>
+        <h3 id={rolePermissionsId} className="font-semibold">Quyền của vai trò</h3>
       </header>
       <div className="divide-y divide-gray-100">
-        {userPermissionOptions.map(({ key, label }) => (
-          <RolePermissionCheckbox key={key} roleId={role.id} permission={key} label={label} granted={role.userPermissions.includes(key)} />
-        ))}
+        {permissions.length ? permissions.map(({ name, description, editable }) => (
+          <RolePermissionCheckbox key={name} roleId={role.id} permission={name} label={description?.trim() || name} granted={granted.has(name)} editable={editable} />
+        )) : <p className="px-4 py-3 text-sm text-gray-600">Chưa có quyền trong danh mục.</p>}
       </div>
     </section>
   );
 }
 
-function RolePermissionCheckbox({ roleId, permission, label, granted }: { roleId: number; permission: string; label: string; granted: boolean }) {
+function RolePermissionCheckbox({ roleId, permission, label, granted, editable }: {
+  roleId: number; permission: string; label: string; granted: boolean; editable: boolean;
+}) {
   const [selection, setSelection] = useState({ granted, checked: granted });
   const [pending, startTransition] = useTransition();
   if (selection.granted !== granted) setSelection({ granted, checked: granted });
@@ -117,9 +117,10 @@ function RolePermissionCheckbox({ roleId, permission, label, granted }: { roleId
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 px-4 hover:bg-blue-50">
-      <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 py-2 text-sm">
-        <input type="checkbox" name="permission" value={permission} checked={selection.checked} disabled={pending} onChange={({ currentTarget }) => change(currentTarget.checked)} className="size-4 shrink-0 accent-blue-700" />
+      <label className={`flex min-h-11 flex-1 items-center gap-3 py-2 text-sm${editable ? " cursor-pointer" : ""}`}>
+        <input type="checkbox" name="permission" value={permission} checked={selection.checked} disabled={pending || !editable} onChange={({ currentTarget }) => change(currentTarget.checked)} className="size-4 shrink-0 accent-blue-700" />
         <span>{label}</span>
+        {!editable && <span className="text-xs text-gray-600">Chỉ xem</span>}
       </label>
       {pending && <span role="status" className="text-xs text-gray-600">Đang lưu…</span>}
     </div>

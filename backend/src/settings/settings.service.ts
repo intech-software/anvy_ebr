@@ -107,14 +107,26 @@ export class SettingsService {
   }
 
   async listRoles() {
-    const roles = await this.prisma.roles.findMany({
-      orderBy: { name: 'asc' },
-      select: {
-        ...roleDetailsSelect,
-        rolePermissions: roleAccessSelect.rolePermissions,
-      },
-    });
+    const [roles, permissions] = await this.prisma.$transaction([
+      this.prisma.roles.findMany({
+        orderBy: { name: 'asc' },
+        select: {
+          ...roleDetailsSelect,
+          rolePermissions: roleAccessSelect.rolePermissions,
+        },
+      }),
+      this.prisma.permissions.findMany({
+        orderBy: { id: 'asc' },
+        select: { name: true, description: true },
+      }),
+    ]);
     return {
+      permissions: permissions.map((permission) => ({
+        ...permission,
+        editable: userManagementPermissionNames.some(
+          (name) => name === permission.name,
+        ),
+      })),
       roles: roles.map(({ rolePermissions: links, ...role }) => {
         const names = links.map(({ permission }) => permission.name);
         const userPermissions = userManagementPermissionNames.filter(
@@ -123,6 +135,7 @@ export class SettingsService {
         return {
           ...role,
           permissionCount: names.length,
+          permissionNames: names,
           userPermissions,
         };
       }),

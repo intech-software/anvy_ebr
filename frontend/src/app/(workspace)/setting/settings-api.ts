@@ -34,12 +34,17 @@ export const settingsUsersSchema = z.object({
 export type SettingsUsersData = z.infer<typeof settingsUsersSchema>;
 
 export const settingsRolesSchema = z.object({
+  permissions: z.array(z.object({
+    name: z.string(),
+    description: z.string().nullable(),
+    editable: z.boolean(),
+  })),
   roles: z.array(z.object({
     id: z.number().int().positive(),
     name: z.string(),
     description: z.string().nullable(),
     permissionCount: z.number().int().nonnegative(),
-    userPermissions: z.array(z.string()).default([]),
+    permissionNames: z.array(z.string()),
   })),
 });
 
