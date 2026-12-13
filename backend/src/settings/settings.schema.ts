@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { itemPermissionNames } from '../access-control/item-permissions';
 import { materialPermissionNames } from '../access-control/material-permissions';
 import { userManagementPermissionNames } from '../access-control/user-permissions';
 import { newPasswordSchema } from '../auth/change-password.schema';
@@ -35,6 +36,7 @@ export const roleUserPermissionSchema = z.strictObject({
   permission: z.enum([
     ...userManagementPermissionNames,
     ...materialPermissionNames,
+    ...itemPermissionNames,
   ]),
   granted: z.boolean(),
 });

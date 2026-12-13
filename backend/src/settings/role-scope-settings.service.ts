@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AccessControlService } from '../access-control/access-control.service';
+import { itemPermissionNames } from '../access-control/item-permissions';
 import { materialPermissionNames } from '../access-control/material-permissions';
 import {
   userManagementPermissionNames,
@@ -10,8 +11,28 @@ import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 
 type ScopedPermission = (
-  typeof userManagementPermissionNames | typeof materialPermissionNames
+  | typeof userManagementPermissionNames
+  | typeof materialPermissionNames
+  | typeof itemPermissionNames
 )[number];
+
+const userScope = {
+  names: userManagementPermissionNames,
+  auditField: 'user_permissions',
+  reason: 'Phân quyền người dùng',
+};
+const managedScopes = [
+  {
+    names: materialPermissionNames,
+    auditField: 'material_permissions',
+    reason: 'Phân quyền nguyên liệu phiếu cân',
+  },
+  {
+    names: itemPermissionNames,
+    auditField: 'item_permissions',
+    reason: 'Phân quyền hàng hoá',
+  },
+] as const;
 
 @Injectable()
 export class RoleScopeSettingsService {
@@ -21,11 +42,8 @@ export class RoleScopeSettingsService {
   ) {}
 
   updatePermissions(actorId: number, roleId: number, requested: string[]) {
-    return this.changePermissions(
-      actorId,
-      roleId,
-      userManagementPermissionNames,
-      (name) => requested.includes(name),
+    return this.changePermissions(actorId, roleId, userScope, (name) =>
+      requested.includes(name),
     );
   }
 
@@ -35,9 +53,10 @@ export class RoleScopeSettingsService {
     permission: ScopedPermission,
     granted: boolean,
   ) {
-    const scope = materialPermissionNames.some((name) => name === permission)
-      ? materialPermissionNames
-      : userManagementPermissionNames;
+    const scope =
+      managedScopes.find(({ names }) =>
+        names.some((name) => name === permission),
+      ) ?? userScope;
     return this.changePermissions(actorId, roleId, scope, (name, previous) =>
       name === permission ? granted : previous.includes(name),
     );
@@ -46,20 +65,19 @@ export class RoleScopeSettingsService {
   private async changePermissions(
     actorId: number,
     roleId: number,
-    scope: readonly ScopedPermission[],
+    scope: typeof userScope | (typeof managedScopes)[number],
     isGranted: (permission: ScopedPermission, previous: string[]) => boolean,
   ) {
     await this.prisma.$transaction(async (tx) => {
       const role = await this.lockRole(tx, roleId);
-      const materialScope = scope === materialPermissionNames;
-      if (materialScope) {
+      if (scope !== userScope) {
         await this.accessControl.requirePermission(
           actorId,
           userPermissions.managePermissions,
           tx,
         );
       }
-      const allowedPermissions: ReadonlySet<string> = new Set(scope);
+      const allowedPermissions: ReadonlySet<string> = new Set(scope.names);
       const links = await tx.rolePermissions.findMany({
         where: { role_id: roleId },
         select: { permission: { select: { name: true } } },
@@ -67,7 +85,9 @@ export class RoleScopeSettingsService {
       const previous = links
         .map(({ permission }) => permission.name)
         .filter((name) => allowedPermissions.has(name));
-      const next: string[] = scope.filter((name) => isGranted(name, previous));
+      const next: string[] = scope.names.filter((name) =>
+        isGranted(name, previous),
+      );
       const removed = previous.filter((name) => !next.includes(name));
       const added = next.filter((name) => !previous.includes(name));
       if (!removed.length && !added.length) return;
@@ -94,16 +114,9 @@ export class RoleScopeSettingsService {
         entityId: roleId,
         entityName: role.name,
         action: 'UPDATE',
-        oldValues: {
-          [materialScope ? 'material_permissions' : 'user_permissions']:
-            previous,
-        },
-        newValues: {
-          [materialScope ? 'material_permissions' : 'user_permissions']: next,
-        },
-        reason: materialScope
-          ? 'Phân quyền nguyên liệu phiếu cân'
-          : 'Phân quyền người dùng',
+        oldValues: { [scope.auditField]: previous },
+        newValues: { [scope.auditField]: next },
+        reason: scope.reason,
       });
     });
   }

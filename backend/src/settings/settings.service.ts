@@ -16,6 +16,7 @@ import {
   roleAccessSelect,
   userAccessSelect,
 } from '../access-control/access-control.service';
+import { itemPermissionNames } from '../access-control/item-permissions';
 import { materialPermissionNames } from '../access-control/material-permissions';
 import {
   userManagementPermissionNames,
@@ -109,7 +110,7 @@ export class SettingsService {
 
   async listRoles(actorId: number) {
     const access = await this.accessControl.getUserAccess(actorId);
-    const canManageMaterials =
+    const canManagePermissions =
       access?.permissions.has(userPermissions.managePermissions) ?? false;
     const [roles, permissions] = await this.prisma.$transaction([
       this.prisma.roles.findMany({
@@ -131,8 +132,10 @@ export class SettingsService {
           userManagementPermissionNames.some(
             (name) => name === permission.name,
           ) ||
-          (canManageMaterials &&
-            materialPermissionNames.some((name) => name === permission.name)),
+          (canManagePermissions &&
+            [...materialPermissionNames, ...itemPermissionNames].some(
+              (name) => name === permission.name,
+            )),
       })),
       roles: roles.map(({ rolePermissions: links, ...role }) => {
         const names = links.map(({ permission }) => permission.name);
