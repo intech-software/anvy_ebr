@@ -44,5 +44,24 @@ export const materialSchema = z.object({
     .transform((quantity) => new Prisma.Decimal(quantity.replace(',', '.')))
     .nullable()
     .optional(),
-  unit: z.string().trim().max(191).transform((value) => value || null).nullable().optional(),
+  unit: z
+    .string()
+    .trim()
+    .max(191)
+    .transform((value) => value || null)
+    .nullable()
+    .optional(),
 });
+
+export const materialUpdateSchema = materialSchema
+  .extend({
+    actual_export_quantity: z
+      .string()
+      .trim()
+      .regex(/^[+-]?\d{1,15}(?:[.,]\d{1,6})?$/)
+      .transform((quantity) => new Prisma.Decimal(quantity.replace(',', '.')))
+      .nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((material) => Object.keys(material).length > 0);

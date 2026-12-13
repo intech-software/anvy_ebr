@@ -112,7 +112,10 @@ export class WeighingPhotosService {
             action: 'UPDATE',
             reason: 'Thêm ảnh cân',
             oldValues: { photo_count: photoCount - result.length },
-            newValues: { production_order_id: orderId, photo_count: photoCount },
+            newValues: {
+              production_order_id: orderId,
+              photo_count: photoCount,
+            },
           });
           return { result, usedUploads: true };
         },
@@ -138,5 +141,50 @@ export class WeighingPhotosService {
     if (!photo)
       throw new NotFoundException('Không tìm thấy ảnh cân của nguyên liệu.');
     return this.storage.read(photo.storage_key, thumbnail);
+  }
+
+  async delete(
+    orderId: number,
+    materialId: number,
+    photoId: number,
+    actorId: number,
+  ) {
+    const key = await this.prisma.$transaction(async (tx) => {
+      const [order] = await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM production_orders WHERE id = ${orderId} FOR UPDATE
+      `;
+      if (!order) throw new NotFoundException('Không tìm thấy lệnh sản xuất.');
+
+      const photo = await tx.productionOrderWeighingPhotos.findUnique({
+        where: {
+          id: photoId,
+          material_id: materialId,
+          material: { production_order_id: orderId },
+        },
+        select: {
+          storage_key: true,
+          material: { select: { material_name: true } },
+        },
+      });
+      if (!photo)
+        throw new NotFoundException('Không tìm thấy ảnh cân của nguyên liệu.');
+
+      await tx.productionOrderWeighingPhotos.delete({ where: { id: photoId } });
+      const photoCount = await tx.productionOrderWeighingPhotos.count({
+        where: { material_id: materialId },
+      });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'production_order_materials',
+        entityId: materialId,
+        entityName: photo.material.material_name,
+        action: 'UPDATE',
+        reason: 'Xóa ảnh cân',
+        oldValues: { photo_count: photoCount + 1, photo_id: photoId },
+        newValues: { production_order_id: orderId, photo_count: photoCount },
+      });
+      return photo.storage_key;
+    });
+    await this.storage.remove([key]);
   }
 }

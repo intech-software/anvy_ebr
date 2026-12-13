@@ -28,12 +28,16 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { z } from 'zod';
+import { RequirePermissions } from '../access-control/access-control.decorator';
+import { AccessControlService } from '../access-control/access-control.service';
+import { materialPermissions } from '../access-control/material-permissions';
 import { AuthService } from '../auth/auth.service';
 import { maxImportPreviewTokenBytes } from '../import-preview-token';
 import { ProductionOrderImportToken } from './production-order-import-token';
 import {
   idSchema,
   materialSchema,
+  materialUpdateSchema,
   orderSchema,
 } from './production-order-input.schema';
 import {
@@ -81,6 +85,7 @@ export class ProductionOrdersController {
     private readonly orders: ProductionOrdersService,
     private readonly importToken: ProductionOrderImportToken,
     private readonly weighingReport: WeighingReportService,
+    private readonly accessControl: AccessControlService,
   ) {}
 
   @Get()
@@ -97,9 +102,27 @@ export class ProductionOrdersController {
     const page = pageSchema.safeParse(query);
     if (!page.success) throw new BadRequestException('Invalid page');
     const q = z.string().trim().max(191).default('').safeParse(keyword);
-    if (!q.success) throw new BadRequestException('Từ khóa tìm kiếm không hợp lệ.');
+    if (!q.success)
+      throw new BadRequestException('Từ khóa tìm kiếm không hợp lệ.');
 
     return this.orders.list(page.data, q.data);
+  }
+
+  @Get('material-permissions')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Xem quyền thao tác nguyên liệu phiếu cân của tài khoản',
+  })
+  async getMaterialPermissions(
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const access = await this.accessControl.getUserAccess(actorId);
+    return {
+      canCreate: access?.permissions.has(materialPermissions.create) ?? false,
+      canUpdate: access?.permissions.has(materialPermissions.update) ?? false,
+      canDelete: access?.permissions.has(materialPermissions.delete) ?? false,
+    };
   }
 
   @Get(':id')
@@ -164,6 +187,7 @@ export class ProductionOrdersController {
   }
 
   @Post(':id/materials/import')
+  @RequirePermissions(materialPermissions.create)
   @ApiOperation({ summary: 'Thêm nguyên liệu vào phiếu cân từ Excel' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -209,6 +233,7 @@ export class ProductionOrdersController {
   }
 
   @Post(':id/materials')
+  @RequirePermissions(materialPermissions.create)
   @ApiOperation({ summary: 'Thêm nguyên liệu vào phiếu cân' })
   async createMaterial(
     @Param('id') id: string,
@@ -222,6 +247,45 @@ export class ProductionOrdersController {
     return this.orders.createMaterial(actorId, parseOrderId(id), material.data);
   }
 
+  @Patch(':id/materials/:materialId')
+  @RequirePermissions(materialPermissions.update)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Sửa nguyên liệu trong phiếu cân' })
+  async updateMaterial(
+    @Param('id') id: string,
+    @Param('materialId') materialId: string,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    const material = materialUpdateSchema.safeParse(body);
+    if (!material.success)
+      throw new BadRequestException('Vui lòng kiểm tra thông tin nguyên liệu.');
+    await this.orders.updateMaterial(
+      actorId,
+      parseOrderId(id),
+      parseOrderId(materialId),
+      material.data,
+    );
+  }
+
+  @Delete(':id/materials/:materialId')
+  @RequirePermissions(materialPermissions.delete)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Xóa nguyên liệu khỏi phiếu cân' })
+  async deleteMaterial(
+    @Param('id') id: string,
+    @Param('materialId') materialId: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.orders.deleteMaterial(
+      actorId,
+      parseOrderId(id),
+      parseOrderId(materialId),
+    );
+  }
+
   @Post()
   @ApiOperation({ summary: 'Thêm lệnh sản xuất' })
   async create(
@@ -233,6 +297,7 @@ export class ProductionOrdersController {
   }
 
   @Post('import/preview')
+  @RequirePermissions(materialPermissions.create)
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Xem trước lệnh sản xuất và phiếu cân từ Excel' })
@@ -282,6 +347,7 @@ export class ProductionOrdersController {
   }
 
   @Post('import')
+  @RequirePermissions(materialPermissions.create)
   @ApiOperation({
     summary: 'Xác nhận nhập lệnh sản xuất và phiếu cân đã xem trước',
   })

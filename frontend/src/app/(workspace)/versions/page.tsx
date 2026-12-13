@@ -57,9 +57,9 @@ export default function VersionsPage() {
             </thead>
             <tbody>
               <tr className="border-b border-gray-200 align-top">
-                <th scope="row" className="px-3 py-2 font-medium">0.1.0</th>
-                <td className="px-3 py-2">—</td>
-                <td className="min-w-56 px-3 py-2">Bản thử nghiệm (prototype), chưa phát hành chính thức.</td>
+                <th scope="row" className="px-3 py-2 font-medium">1.0.0</th>
+                <td className="px-3 py-2"><time dateTime="2026-12-13">13/12/2026</time></td>
+                <td className="min-w-56 px-3 py-2">Phát hành lần đầu</td>
                 <td className="px-3 py-2">—</td>
                 <td className="px-3 py-2">—</td>
                 <td className="px-3 py-2">—</td>

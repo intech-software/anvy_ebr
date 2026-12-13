@@ -11,7 +11,7 @@ import { importProductionOrderMaterials } from "./actions";
 const menuItem = "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-highlighted:bg-gray-100";
 const outline = "border border-gray-200 bg-white text-slate-900 hover:bg-gray-100";
 
-export function WeighingImportMenu({ orderId }: { orderId: number }) {
+export function WeighingImportMenu({ orderId, canImport }: { orderId: number; canImport: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
 
@@ -19,8 +19,8 @@ export function WeighingImportMenu({ orderId }: { orderId: number }) {
     <>
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger asChild>
-          <Button ref={trigger} type="button" className={`${outline} size-8 p-0 shadow-xs has-[>svg]:px-0`} aria-label="Tải lên phiếu cân" title="Tải lên phiếu cân">
-            <Upload aria-hidden="true" className="size-3.5" />
+          <Button ref={trigger} type="button" className={`${outline} size-8 p-0 shadow-xs has-[>svg]:px-0`} aria-label="Biểu mẫu phiếu cân" title="Biểu mẫu phiếu cân">
+            {canImport ? <Upload aria-hidden="true" className="size-3.5" /> : <FileDown aria-hidden="true" className="size-3.5" />}
           </Button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -32,14 +32,14 @@ export function WeighingImportMenu({ orderId }: { orderId: number }) {
                 Tải xuống biểu mẫu
               </a>
             </DropdownMenu.Item>
-            <DropdownMenu.Item className={menuItem} onSelect={() => setOpen(true)}>
+            {canImport && <DropdownMenu.Item className={menuItem} onSelect={() => setOpen(true)}>
               <Upload aria-hidden="true" className="size-4 text-blue-700" />
               Tải biểu mẫu lên
-            </DropdownMenu.Item>
+            </DropdownMenu.Item>}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      {open && <WeighingImportDialog orderId={orderId} onClose={() => setOpen(false)} restoreFocus={() => trigger.current?.focus()} />}
+      {canImport && open && <WeighingImportDialog orderId={orderId} onClose={() => setOpen(false)} restoreFocus={() => trigger.current?.focus()} />}
     </>
   );
 }

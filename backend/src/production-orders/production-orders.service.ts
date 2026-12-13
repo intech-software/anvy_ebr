@@ -57,10 +57,12 @@ function dateOnly(value: Date | null) {
   return value?.toISOString().slice(0, 10) ?? null;
 }
 
-function serializeMaterial<T extends {
-  expiry_date?: Date | null;
-  actual_export_quantity?: Prisma.Decimal | null;
-}>(material: T) {
+function serializeMaterial<
+  T extends {
+    expiry_date?: Date | null;
+    actual_export_quantity?: Prisma.Decimal | null;
+  },
+>(material: T) {
   return {
     ...material,
     expiry_date: dateOnly(material.expiry_date ?? null),
@@ -192,6 +194,124 @@ export class ProductionOrdersService {
       });
       return material;
     });
+  }
+
+  async updateMaterial(
+    actorId: number,
+    orderId: number,
+    materialId: number,
+    data: Partial<Omit<MaterialInput, 'actual_export_rows' | 'notes'>>,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      const where = { id: materialId, production_order_id: orderId };
+      const previous = await tx.productionOrderMaterials.findUnique({
+        where,
+        omit: { notes: true },
+      });
+      if (!previous)
+        throw new NotFoundException(
+          'Nguyên liệu không còn tồn tại trong phiếu cân.',
+        );
+      if (data.actual_export_quantity !== undefined) {
+        const { owner } = await this.materialQuantityGroup(
+          tx,
+          orderId,
+          materialId,
+        );
+        if (owner.id !== materialId)
+          throw new ConflictException(
+            'Hãy sửa số lượng thực xuất ở dòng đầu của ô gộp.',
+          );
+      }
+
+      const material = await tx.productionOrderMaterials.update({
+        where,
+        data,
+        omit: { notes: true },
+      });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'production_order_materials',
+        entityId: materialId,
+        entityName: material.material_name,
+        action: 'UPDATE',
+        oldValues: serializeMaterial(previous),
+        newValues: serializeMaterial(material),
+      });
+    });
+  }
+
+  async deleteMaterial(actorId: number, orderId: number, materialId: number) {
+    const keys = await this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      const { owner, next, size } = await this.materialQuantityGroup(
+        tx,
+        orderId,
+        materialId,
+      );
+      if (size > 1) {
+        // The value of a merged quantity cell lives on its first row.
+        await tx.productionOrderMaterials.update({
+          where: { id: owner.id === materialId ? next.id : owner.id },
+          data: {
+            actual_export_quantity: owner.actual_export_quantity,
+            actual_export_rows: size - 1,
+          },
+        });
+      }
+
+      const where = { id: materialId, production_order_id: orderId };
+      const { weighingPhotos, ...material } =
+        await tx.productionOrderMaterials.findUniqueOrThrow({
+          where,
+          omit: { notes: true },
+          include: { weighingPhotos: { select: { storage_key: true } } },
+        });
+      await tx.productionOrderMaterials.delete({ where });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'production_order_materials',
+        entityId: materialId,
+        entityName: material.material_name,
+        action: 'DELETE',
+        oldValues: {
+          ...serializeMaterial(material),
+          photo_count: weighingPhotos.length,
+        },
+      });
+      return weighingPhotos.map(({ storage_key }) => storage_key);
+    });
+    await this.photoStorage.remove(keys);
+  }
+
+  private async materialQuantityGroup(
+    tx: Prisma.TransactionClient,
+    orderId: number,
+    materialId: number,
+  ) {
+    const rows = await tx.productionOrderMaterials.findMany({
+      where: { production_order_id: orderId },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        actual_export_rows: true,
+        actual_export_quantity: true,
+      },
+    });
+    for (let start = 0; start < rows.length;) {
+      const owner = rows[start];
+      const end = Math.min(
+        start + Math.max(1, owner.actual_export_rows),
+        rows.length,
+      );
+      if (rows.slice(start, end).some(({ id }) => id === materialId))
+        return { owner, next: rows[start + 1], size: end - start };
+      start = end;
+    }
+    throw new NotFoundException(
+      'Nguyên liệu không còn tồn tại trong phiếu cân.',
+    );
   }
 
   async importMaterials(

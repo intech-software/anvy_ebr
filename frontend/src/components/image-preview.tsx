@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, Loader2, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
 const minZoom = 0.25;
@@ -11,19 +11,23 @@ const maxZoom = 4;
 const zoomStep = 0.25;
 const iconButton = "grid size-8 place-items-center rounded-md border border-gray-200 bg-white p-0 text-slate-900 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600 has-[>svg]:px-0";
 
-export function ImagePreview({ src, title, filename, children }: { src: string; title: string; filename: string; children: ReactElement }) {
+export function ImagePreview({ src, title, filename, children, renderActions }: {
+  src: string; title: string; filename: string; children: ReactElement;
+  renderActions?: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <Dialog.Root>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>{children}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55" />
-        <PreviewContent src={src} title={title} filename={filename} />
+        <PreviewContent src={src} title={title} filename={filename} actions={renderActions?.(() => setOpen(false))} />
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function PreviewContent({ src, title, filename }: { src: string; title: string; filename: string }) {
+function PreviewContent({ src, title, filename, actions }: { src: string; title: string; filename: string; actions?: ReactNode }) {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -121,11 +125,14 @@ function PreviewContent({ src, title, filename }: { src: string; title: string; 
           <Button type="button" aria-label="Đặt lại kích thước và hướng ảnh" title="Đặt lại ảnh (0)" disabled={zoom === 1 && rotation === 0} className={`${iconButton} border-transparent`} onClick={reset}><RotateCcw aria-hidden="true" /></Button>
           <Button type="button" aria-label="Xoay ảnh sang phải 90 độ" title="Xoay ảnh 90° (R)" className={iconButton} onClick={rotate}><RotateCw aria-hidden="true" /></Button>
         </div>
-        {status === "loaded" ? (
-          <a href={src} download={filename} aria-label="Tải ảnh xuống" title="Tải ảnh xuống" className={iconButton}><Download aria-hidden="true" className="size-4" /></a>
-        ) : (
-          <Button type="button" aria-label="Tải ảnh xuống" disabled className={iconButton}><Download aria-hidden="true" /></Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {status === "loaded" ? (
+            <a href={src} download={filename} aria-label="Tải ảnh xuống" title="Tải ảnh xuống" className={iconButton}><Download aria-hidden="true" className="size-4" /></a>
+          ) : (
+            <Button type="button" aria-label="Tải ảnh xuống" disabled className={iconButton}><Download aria-hidden="true" /></Button>
+          )}
+          {actions}
+        </div>
       </div>
       <div
         ref={viewport}

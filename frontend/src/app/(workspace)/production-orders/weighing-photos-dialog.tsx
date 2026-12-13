@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Camera, ImagePlus, X } from "lucide-react";
+import { Camera, ImagePlus, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ImagePreview } from "@/components/image-preview";
 import { uuid } from "@/lib/uuid";
 import { saveWeighingPhotos, validateWeighingPhotos, weighingPhotoFormats, weighingPhotosPath, type WeighingPhoto } from "@/lib/weighing-photos";
-import { listWeighingPhotos } from "./actions";
+import { deleteWeighingPhoto, listWeighingPhotos } from "./actions";
 
 const secondaryButton = "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50";
 const photoButton = `${secondaryButton} text-slate-900 shadow-xs`;
@@ -229,10 +229,39 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
   );
 }
 
-export function WeighingPhotoThumbnail({ orderId, materialId, photoId, title, compact }: { orderId: number; materialId: number; photoId: number; title: string; compact?: boolean }) {
+export function WeighingPhotoThumbnail({ orderId, materialId, photoId, title, compact, onDeleted }: {
+  orderId: number; materialId: number; photoId: number; title: string; compact?: boolean;
+  onDeleted?: (photoId: number) => void;
+}) {
+  const router = useRouter();
+  const [deleting, startDelete] = useTransition();
   const src = `/api/production-orders${weighingPhotosPath(orderId, materialId)}/${photoId}`;
+
+  function removePhoto(close: () => void) {
+    if (deleting || !window.confirm("Bạn có chắc chắn muốn xóa ảnh cân này?")) return;
+    startDelete(async () => {
+      try {
+        const error = await deleteWeighingPhoto(orderId, materialId, photoId);
+        if (error) {
+          toast.error(error);
+          return;
+        }
+        close();
+        onDeleted?.(photoId);
+        router.refresh();
+        toast.success("Đã xóa ảnh cân.");
+      } catch {
+        toast.error("Không thể xóa ảnh cân. Vui lòng thử lại.");
+      }
+    });
+  }
+
   return (
-    <ImagePreview src={src} title={title} filename={`anh-can-${photoId}`}>
+    <ImagePreview src={src} title={title} filename={`anh-can-${photoId}`} renderActions={(close) => (
+      <Button type="button" disabled={deleting} onClick={() => removePhoto(close)} className="h-8 border border-red-200 bg-white text-red-700 hover:bg-red-50">
+        <Trash2 aria-hidden="true" /> {deleting ? "Đang xóa…" : "Xóa ảnh"}
+      </Button>
+    )}>
       <button type="button" className={`block cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-blue-600 ${compact ? "size-9 shrink-0" : "w-full"}`} aria-label={`Xem ${title}`}>
         <Image unoptimized src={`${src}?size=thumbnail`} alt="" width={compact ? 36 : 200} height={compact ? 36 : 150}
           className={`w-full rounded-md bg-gray-50 ${compact ? "aspect-square object-cover" : "aspect-[4/3] object-contain"}`} />
@@ -273,7 +302,10 @@ function SavedWeighingPhotos({ orderId, materialId }: { orderId: number; materia
             {` · ${group.length} ảnh · Người chụp: ${group[0].photographer_name ?? "Chưa ghi nhận"}`}
           </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {group.map(({ id }, index) => <WeighingPhotoThumbnail key={id} orderId={orderId} materialId={materialId} photoId={id} title={`Ảnh cân ${index + 1}`} />)}
+            {group.map(({ id }, index) => (
+              <WeighingPhotoThumbnail key={id} orderId={orderId} materialId={materialId} photoId={id} title={`Ảnh cân ${index + 1}`}
+                onDeleted={(photoId) => setPhotos((current) => current?.filter((photo) => photo.id !== photoId))} />
+            ))}
           </div>
         </div>
       ))}

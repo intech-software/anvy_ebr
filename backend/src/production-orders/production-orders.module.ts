@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccessControlModule } from '../access-control/access-control.module';
 import { AuthModule } from '../auth/auth.module';
 import { HygieneChecksController } from './hygiene-checks.controller';
 import { HygieneChecksService } from './hygiene-checks.service';
@@ -14,7 +15,7 @@ import { WeighingPhotosService } from './weighing-photos.service';
 import { WeighingReportService } from './weighing-report.service';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, AccessControlModule],
   controllers: [
     ProductionOrdersController,
     WeighingPhotosController,

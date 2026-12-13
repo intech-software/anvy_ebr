@@ -1,31 +1,44 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { userManagementPermissionNames } from '../access-control/user-permissions';
+import { AccessControlService } from '../access-control/access-control.service';
+import { materialPermissionNames } from '../access-control/material-permissions';
+import {
+  userManagementPermissionNames,
+  userPermissions,
+} from '../access-control/user-permissions';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 
-type UserPermission = (typeof userManagementPermissionNames)[number];
-const allowedPermissions: ReadonlySet<string> = new Set(
-  userManagementPermissionNames,
-);
+type ScopedPermission = (
+  typeof userManagementPermissionNames | typeof materialPermissionNames
+)[number];
 
 @Injectable()
 export class RoleScopeSettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accessControl: AccessControlService,
+  ) {}
 
   updatePermissions(actorId: number, roleId: number, requested: string[]) {
-    return this.changePermissions(actorId, roleId, (name) =>
-      requested.includes(name),
+    return this.changePermissions(
+      actorId,
+      roleId,
+      userManagementPermissionNames,
+      (name) => requested.includes(name),
     );
   }
 
   setPermission(
     actorId: number,
     roleId: number,
-    permission: UserPermission,
+    permission: ScopedPermission,
     granted: boolean,
   ) {
-    return this.changePermissions(actorId, roleId, (name, previous) =>
+    const scope = materialPermissionNames.some((name) => name === permission)
+      ? materialPermissionNames
+      : userManagementPermissionNames;
+    return this.changePermissions(actorId, roleId, scope, (name, previous) =>
       name === permission ? granted : previous.includes(name),
     );
   }
@@ -33,10 +46,20 @@ export class RoleScopeSettingsService {
   private async changePermissions(
     actorId: number,
     roleId: number,
-    isGranted: (permission: UserPermission, previous: string[]) => boolean,
+    scope: readonly ScopedPermission[],
+    isGranted: (permission: ScopedPermission, previous: string[]) => boolean,
   ) {
     await this.prisma.$transaction(async (tx) => {
       const role = await this.lockRole(tx, roleId);
+      const materialScope = scope === materialPermissionNames;
+      if (materialScope) {
+        await this.accessControl.requirePermission(
+          actorId,
+          userPermissions.managePermissions,
+          tx,
+        );
+      }
+      const allowedPermissions: ReadonlySet<string> = new Set(scope);
       const links = await tx.rolePermissions.findMany({
         where: { role_id: roleId },
         select: { permission: { select: { name: true } } },
@@ -44,9 +67,7 @@ export class RoleScopeSettingsService {
       const previous = links
         .map(({ permission }) => permission.name)
         .filter((name) => allowedPermissions.has(name));
-      const next: string[] = userManagementPermissionNames.filter((name) =>
-        isGranted(name, previous),
-      );
+      const next: string[] = scope.filter((name) => isGranted(name, previous));
       const removed = previous.filter((name) => !next.includes(name));
       const added = next.filter((name) => !previous.includes(name));
       if (!removed.length && !added.length) return;
@@ -73,9 +94,16 @@ export class RoleScopeSettingsService {
         entityId: roleId,
         entityName: role.name,
         action: 'UPDATE',
-        oldValues: { user_permissions: previous },
-        newValues: { user_permissions: next },
-        reason: 'Phân quyền người dùng',
+        oldValues: {
+          [materialScope ? 'material_permissions' : 'user_permissions']:
+            previous,
+        },
+        newValues: {
+          [materialScope ? 'material_permissions' : 'user_permissions']: next,
+        },
+        reason: materialScope
+          ? 'Phân quyền nguyên liệu phiếu cân'
+          : 'Phân quyền người dùng',
       });
     });
   }
@@ -97,6 +125,11 @@ export class RoleScopeSettingsService {
       if (!user) throw new NotFoundException('User not found');
 
       const role = await this.lockRole(tx, roleId);
+      await this.accessControl.requireProtectedRoleAccess(
+        actorId,
+        [roleId],
+        tx,
+      );
       const assignment = { role_id: roleId, user_id: user.id };
       const result = assigned
         ? await tx.userRoles.createMany({

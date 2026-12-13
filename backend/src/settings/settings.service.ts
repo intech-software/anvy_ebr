@@ -16,6 +16,7 @@ import {
   roleAccessSelect,
   userAccessSelect,
 } from '../access-control/access-control.service';
+import { materialPermissionNames } from '../access-control/material-permissions';
 import {
   userManagementPermissionNames,
   userPermissions,
@@ -106,7 +107,10 @@ export class SettingsService {
     };
   }
 
-  async listRoles() {
+  async listRoles(actorId: number) {
+    const access = await this.accessControl.getUserAccess(actorId);
+    const canManageMaterials =
+      access?.permissions.has(userPermissions.managePermissions) ?? false;
     const [roles, permissions] = await this.prisma.$transaction([
       this.prisma.roles.findMany({
         orderBy: { name: 'asc' },
@@ -123,9 +127,12 @@ export class SettingsService {
     return {
       permissions: permissions.map((permission) => ({
         ...permission,
-        editable: userManagementPermissionNames.some(
-          (name) => name === permission.name,
-        ),
+        editable:
+          userManagementPermissionNames.some(
+            (name) => name === permission.name,
+          ) ||
+          (canManageMaterials &&
+            materialPermissionNames.some((name) => name === permission.name)),
       })),
       roles: roles.map(({ rolePermissions: links, ...role }) => {
         const names = links.map(({ permission }) => permission.name);
@@ -218,6 +225,7 @@ export class SettingsService {
   async deleteRole(actorId: number, id: number) {
     await this.prisma.$transaction(async (tx) => {
       const role = await this.lockCatalogRole(tx, id);
+      await this.accessControl.requireProtectedRoleAccess(actorId, [id], tx);
       await tx.roles.delete({ where: { id } });
       await writeAuditLog(tx, {
         actorId,
@@ -282,7 +290,7 @@ export class SettingsService {
       const passwordHash = await hash(loginPassword, 12);
       return await this.prisma.$transaction(
         async (tx) => {
-          const roles = await this.getRoleChanges(tx, roleIds);
+          const roles = await this.getRoleChanges(tx, actorId, roleIds);
           const user = await tx.users.create({
             data: {
               ...profile,
@@ -349,7 +357,12 @@ export class SettingsService {
           );
           const { department, roleIds, ...profile } = input;
           const currentRoles = userRoles.map(({ role }) => role.id);
-          const roles = await this.getRoleChanges(tx, roleIds, currentRoles);
+          const roles = await this.getRoleChanges(
+            tx,
+            actorId,
+            roleIds,
+            currentRoles,
+          );
           const rolesChanged = !!(roles?.added.length || roles?.removed.length);
           if (
             !rolesChanged &&
@@ -432,6 +445,7 @@ export class SettingsService {
 
   private async getRoleChanges(
     tx: Prisma.TransactionClient,
+    actorId: number,
     requested: number[] | undefined,
     current: number[] = [],
   ) {
@@ -449,6 +463,11 @@ export class SettingsService {
     }
     const added = [...selected].filter((id) => !current.includes(id));
     const removed = current.filter((id) => !selected.has(id));
+    await this.accessControl.requireProtectedRoleAccess(
+      actorId,
+      [...added, ...removed],
+      tx,
+    );
     return {
       added,
       removed,

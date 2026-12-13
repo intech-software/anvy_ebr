@@ -5,11 +5,13 @@ import { hygieneChecksPath, hygieneChecksSchema, hygieneIdSchema } from "@/lib/h
 import { mixingRecordId, mixingRecordSchema, mixingRecordsListSchema, mixingRecordsPath } from "@/lib/mixing-records";
 import {
   fetchProductionOrders,
+  materialPermissionsSchema,
   productionOrderListSchema,
   productionOrderMaterialsSchema,
   productionOrderSchema,
   productionOrdersHref,
   type ProductionOrder,
+  type MaterialPermissions,
 } from "@/lib/production-orders";
 import { searchOrderProducts } from "./production-orders/actions";
 import { MaterialDialog } from "./production-orders/material-dialog";
@@ -61,7 +63,7 @@ export default async function Home({
   const viewingHygieneCheck = hygieneCheckId !== undefined && selectedId !== undefined && !view;
   const listQuery = new URLSearchParams({ page: String(page) });
   if (keyword) listQuery.set("q", keyword);
-  const [response, detailResponse, products, materialsResponse, hygieneResponse, mixingResponse] = await Promise.all([
+  const [response, detailResponse, products, materialsResponse, hygieneResponse, mixingResponse, materialAccessResponse] = await Promise.all([
     fetchProductionOrders(`?${listQuery}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating ? searchOrderProducts("", 1) : null,
@@ -69,11 +71,13 @@ export default async function Home({
     selectedId === undefined || viewingMaterials || viewingMixing ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
     selectedId === undefined || viewingMaterials || viewingHygieneCheck ? null
       : fetchProductionOrders(recordId === undefined ? mixingRecordsPath(selectedId) : `${mixingRecordsPath(selectedId)}/${recordId}`),
+    fetchProductionOrders("/material-permissions"),
   ]);
   const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
   const data = result.data;
   const selected = productionOrderSchema.safeParse(detailResponse?.ok ? await detailResponse.json().catch(() => null) : null).data;
   const materials = productionOrderMaterialsSchema.safeParse(materialsResponse?.ok ? await materialsResponse.json().catch(() => null) : null).data;
+  const materialAccess = materialPermissionsSchema.safeParse(materialAccessResponse?.ok ? await materialAccessResponse.json().catch(() => null) : null).data;
   const hygieneChecks = hygieneChecksSchema.safeParse(hygieneResponse?.ok ? await hygieneResponse.json().catch(() => null) : null).data;
   const mixingPayload: unknown = mixingResponse?.ok ? await mixingResponse.json().catch(() => null) : null;
   const mixingList = recordId === undefined ? mixingRecordsListSchema.safeParse(mixingPayload).data : undefined;
@@ -91,11 +95,11 @@ export default async function Home({
           Danh sách lô
         </h1>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <OrderImportDialog
+          {materialAccess?.canCreate && <OrderImportDialog
             open={view === "import"}
             openHref={href(page, selectedId, "import")}
             closeHref={detailHref}
-          />
+          />}
           <OrderDialog
             listPage={page}
             initialProducts={products}
@@ -141,7 +145,7 @@ export default async function Home({
       <DetailLayout list={<div className="h-full overflow-auto">{listing}</div>}>
         <section aria-label="Chi tiết lệnh sản xuất" className="h-full min-w-0 overflow-auto p-4">
           {selected && viewingMaterials ? (
-            <OrderMaterials key={selected.id} order={selected} materials={materials} closeHref={detailHref} />
+            <OrderMaterials key={selected.id} order={selected} materials={materials} access={materialAccess} closeHref={detailHref} />
           ) : selected && viewingHygieneCheck ? (
             <HygieneCheckDetail key={hygieneCheckId} orderId={selected.id} check={selectedCheck} closeHref={detailHref} />
           ) : selected && viewingMixing ? (
@@ -184,7 +188,7 @@ export default async function Home({
               {selected ? (
                 <>
                   <OrderDetail order={selected} materialsHref={href(page, selected.id, "materials")} mixingHref={href(page, selected.id, "mixing")} />
-                  <OrderMaterials key={selected.id} order={selected} materials={materials} />
+                  <OrderMaterials key={selected.id} order={selected} materials={materials} access={materialAccess} />
                   <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} />
                   <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
                 </>
@@ -307,9 +311,10 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
   );
 }
 
-function OrderMaterials({ order, materials, closeHref }: {
+function OrderMaterials({ order, materials, access, closeHref }: {
   order: ProductionOrder;
   materials: ReturnType<typeof productionOrderMaterialsSchema.parse> | undefined;
+  access?: MaterialPermissions;
   closeHref?: string;
 }) {
   return (
@@ -327,8 +332,8 @@ function OrderMaterials({ order, materials, closeHref }: {
           {closeHref && <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>}
         </div>
         <div className="flex items-center gap-2">
-          {closeHref && <MaterialDialog orderId={order.id} />}
-          <WeighingImportMenu key={order.id} orderId={order.id} />
+          {closeHref && access?.canCreate && <MaterialDialog orderId={order.id} />}
+          <WeighingImportMenu key={order.id} orderId={order.id} canImport={access?.canCreate ?? false} />
           {closeHref && (
             <Link href={closeHref} aria-label="Đóng phiếu cân" title="Đóng phiếu cân" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
               <X aria-hidden="true" size={16} />
@@ -341,7 +346,7 @@ function OrderMaterials({ order, materials, closeHref }: {
           {materials ? "Chưa có nguyên liệu trong phiếu cân." : "Không thể tải nguyên liệu trong phiếu cân."}
         </p>
       ) : (
-        <MaterialsTable materials={materials} orderId={order.id} />
+        <MaterialsTable materials={materials} orderId={order.id} canUpdate={access?.canUpdate} canDelete={access?.canDelete} />
       )}
     </article>
   );

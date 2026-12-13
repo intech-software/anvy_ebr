@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Headers,
+  HttpCode,
   Param,
   Query,
   Post,
@@ -114,5 +116,22 @@ export class WeighingPhotosController {
       type: contentType,
       disposition: `inline; filename="anh-can-${parseId(photoId)}.${extension}"`,
     });
+  }
+
+  @Delete(':photoId')
+  @HttpCode(204)
+  async delete(
+    @Param('orderId') orderId: string,
+    @Param('materialId') materialId: string,
+    @Param('photoId') photoId: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.photos.delete(
+      parseId(orderId),
+      parseId(materialId),
+      parseId(photoId),
+      actorId,
+    );
   }
 }

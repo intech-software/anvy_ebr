@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
+import { materialPermissionNames } from './material-permissions';
+import { userPermissions } from './user-permissions';
 
 export const roleAccessSelect = {
   id: true,
@@ -55,5 +57,31 @@ export class AccessControlService {
     if (!access) throw new UnauthorizedException();
     if (!access.permissions.has(permission)) throw new ForbiddenException();
     return access;
+  }
+
+  async requireProtectedRoleAccess(
+    actorId: number,
+    roleIds: number[],
+    tx: Prisma.TransactionClient,
+  ) {
+    if (!roleIds.length) return;
+    const protectedRole = await tx.rolePermissions.findFirst({
+      where: {
+        role_id: { in: roleIds },
+        permission: {
+          name: {
+            in: [...materialPermissionNames, userPermissions.managePermissions],
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (protectedRole) {
+      await this.requirePermission(
+        actorId,
+        userPermissions.managePermissions,
+        tx,
+      );
+    }
   }
 }

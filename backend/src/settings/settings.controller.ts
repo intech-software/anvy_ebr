@@ -72,8 +72,8 @@ export class SettingsController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Lấy danh sách vai trò cho trang Cài đặt' })
   async listRoles(@Headers('authorization') authorization?: string) {
-    await this.auth.getSessionUserId(authorization);
-    return this.settings.listRoles();
+    const actorId = await this.auth.getSessionUserId(authorization);
+    return this.settings.listRoles(actorId);
   }
 
   @Post('roles')
@@ -143,7 +143,7 @@ export class SettingsController {
 
   @Patch('roles/:id/user-permissions')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Cấp hoặc gỡ một quyền người dùng của vai trò' })
+  @ApiOperation({ summary: 'Cấp hoặc gỡ một quyền của vai trò' })
   async setUserPermission(
     @Param('id', ParseIntPipe) id: number,
     @Headers('authorization') authorization: string | undefined,

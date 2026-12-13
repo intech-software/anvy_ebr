@@ -50,6 +50,7 @@ export async function setRoleUserPermission(roleId: number, permission: string, 
     refresh();
     return { status: "success", message: "Đã lưu quyền người dùng." };
   }
+  if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền thay đổi phân quyền này." };
   if (response?.status === 404) return { status: "error", message: "Vai trò không còn tồn tại." };
   return { status: "error", message: "Không thể lưu quyền người dùng. Vui lòng thử lại." };
 }
