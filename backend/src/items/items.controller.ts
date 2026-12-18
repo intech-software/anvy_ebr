@@ -63,6 +63,7 @@ import {
 import {
   mixingStageOperation,
   mixingStageStepInput,
+  mixingStageStepMutation,
 } from './mixing-activity-stage.schema';
 
 const filtersSchema = z.object({
@@ -337,12 +338,33 @@ export class ItemsController {
     if (!input.success)
       throw new BadRequestException('Tên hoặc thứ tự bước không hợp lệ.');
     const actorId = await this.auth.getSessionUserId(authorization);
-    await this.items.createMixingStageStep(
+    await this.items.changeMixingStageStep(id, templateId, stageId, actorId, {
+      operation: 'create',
+      ...input.data,
+    });
+  }
+
+  @Patch(':id/mixing-activity-templates/:templateId/stages/:stageId/steps')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Quản lý bước tiến hành trong giai đoạn pha chế' })
+  async changeMixingStageStep(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('templateId', ParseIntPipe) templateId: number,
+    @Param('stageId', ParseIntPipe) stageId: number,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const operation = mixingStageStepMutation.safeParse(body);
+    if (!operation.success)
+      throw new BadRequestException('Thông tin bước không hợp lệ.');
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.items.changeMixingStageStep(
       id,
       templateId,
       stageId,
       actorId,
-      input.data,
+      operation.data,
     );
   }
 

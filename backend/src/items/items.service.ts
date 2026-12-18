@@ -16,7 +16,7 @@ import type {
 } from './mixing-activity-template.schema';
 import type {
   MixingStageOperation,
-  MixingStageStepInput,
+  MixingStageStepOperation,
 } from './mixing-activity-stage.schema';
 
 export const itemPageSize = 50;
@@ -529,12 +529,12 @@ export class ItemsService {
     });
   }
 
-  async createMixingStageStep(
+  async changeMixingStageStep(
     itemId: number,
     templateId: number,
     stageId: number,
     actorId: number,
-    input: MixingStageStepInput,
+    input: MixingStageStepOperation,
   ) {
     validateItemId(itemId);
     validateItemId(templateId);
@@ -549,40 +549,135 @@ export class ItemsService {
         throw new NotFoundException(
           'Không tìm thấy giai đoạn trong biểu mẫu này.',
         );
-      const previous = await tx.mixingActivityTemplateStageSteps.findUnique({
-        where: {
-          stage_id_submission_id: {
-            stage_id: stageId,
-            submission_id: input.submission_id,
+      const steps = tx.mixingActivityTemplateStageSteps;
+      if ('submission_id' in input) {
+        const existing = await steps.findUnique({
+          where: {
+            stage_id_submission_id: {
+              stage_id: stageId,
+              submission_id: input.submission_id,
+            },
           },
-        },
-        select: { id: true },
-      });
-      if (previous) return;
-      const occupied = await tx.mixingActivityTemplateStageSteps.findUnique({
-        where: {
-          stage_id_step_order: {
-            stage_id: stageId,
-            step_order: input.step_order,
-          },
-        },
-        select: { id: true },
-      });
-      if (occupied)
-        throw new ConflictException(
-          'Thứ tự này đã được sử dụng trong giai đoạn.',
-        );
-      const step = await tx.mixingActivityTemplateStageSteps.create({
-        data: { ...input, stage_id: stageId },
+          select: { id: true },
+        });
+        if (existing) return;
+      }
+
+      const siblings = await steps.findMany({
+        where: { stage_id: stageId },
+        orderBy: { step_order: 'asc' },
         select: mixingStepSelect,
       });
+      const previous =
+        input.operation === 'create'
+          ? undefined
+          : siblings.find((step) => step.id === input.step_id);
+      if (input.operation !== 'create' && !previous)
+        throw new NotFoundException('Không tìm thấy bước trong giai đoạn này.');
+
+      const setOrder = (id: number, step_order: number) =>
+        steps.update({ where: { id }, data: { step_order } });
+      let next: (typeof siblings)[number] | undefined;
+
+      if (input.operation === 'create' || input.operation === 'update') {
+        if (
+          siblings.some(
+            (step) =>
+              step.id !== previous?.id && step.step_order === input.step_order,
+          )
+        )
+          throw new ConflictException(
+            'Thứ tự này đã được sử dụng trong giai đoạn.',
+          );
+        const fields = {
+          step_name: input.step_name,
+          step_order: input.step_order,
+        };
+        if (input.operation === 'create') {
+          next = await steps.create({
+            data: {
+              ...fields,
+              stage_id: stageId,
+              submission_id: input.submission_id,
+            },
+            select: mixingStepSelect,
+          });
+        } else if (previous) {
+          if (
+            previous.step_name === fields.step_name &&
+            previous.step_order === fields.step_order
+          )
+            return;
+          next = await steps.update({
+            where: { id: previous.id },
+            data: fields,
+            select: mixingStepSelect,
+          });
+        }
+      } else if (previous) {
+        const index = siblings.indexOf(previous);
+        if (input.operation === 'delete') {
+          await steps.delete({ where: { id: previous.id } });
+          siblings.splice(index, 1);
+          for (const [position, step] of siblings.entries()) {
+            if (step.step_order !== position + 1)
+              await setOrder(step.id, position + 1);
+          }
+        } else if (input.operation === 'duplicate') {
+          const following = siblings.slice(index + 1);
+          if ((following.at(-1) ?? previous).step_order === 2_147_483_647)
+            throw new ConflictException(
+              'Thứ tự bước đã đạt giới hạn. Vui lòng điều chỉnh thứ tự trước khi nhân bản.',
+            );
+          // Shift from the end so each destination is free before it is written.
+          for (const step of following.reverse())
+            await setOrder(step.id, step.step_order + 1);
+          next = await steps.create({
+            data: {
+              step_name: previous.step_name,
+              step_order: previous.step_order + 1,
+              stage_id: stageId,
+              submission_id: input.submission_id,
+            },
+            select: mixingStepSelect,
+          });
+        } else {
+          const offset = input.direction === 'up' ? -1 : 1;
+          const target = siblings[index + offset];
+          // A repeat request can arrive after the same pair has already swapped.
+          if (siblings[index - offset]?.id === input.target_id) return;
+          if (target?.id !== input.target_id)
+            throw new ConflictException(
+              'Thứ tự bước đã thay đổi. Vui lòng tải lại biểu mẫu.',
+            );
+          await setOrder(previous.id, 0);
+          await setOrder(target.id, previous.step_order);
+          await setOrder(previous.id, target.step_order);
+          next = { ...previous, step_order: target.step_order };
+        }
+      }
+
+      const step = next ?? previous;
+      if (!step) return;
+      const creating =
+        input.operation === 'create' || input.operation === 'duplicate';
       await writeAuditLog(tx, {
         actorId,
         entityType: 'mixing_activity_template_stage_steps',
         entityId: step.id,
         entityName: step.step_name,
-        action: 'CREATE',
-        newValues: { template_id: templateId, stage_id: stageId, ...step },
+        action: creating
+          ? 'CREATE'
+          : input.operation === 'delete'
+            ? 'DELETE'
+            : 'UPDATE',
+        oldValues:
+          !creating && previous
+            ? { template_id: templateId, stage_id: stageId, ...previous }
+            : undefined,
+        newValues: next
+          ? { template_id: templateId, stage_id: stageId, ...next }
+          : undefined,
       });
     });
   }

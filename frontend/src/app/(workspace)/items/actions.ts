@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
 import { menuKeyword } from "@/lib/menu-search";
-import { mixingActivityTemplateSchema, mixingTemplateSourcesSchema, type MixingStageOperation } from "@/lib/mixing-activity-templates";
+import { mixingActivityTemplateSchema, mixingTemplateSourcesSchema, type MixingStageOperation, type MixingStageStepMutation } from "@/lib/mixing-activity-templates";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string, keyword?: string | null) {
   const rawMonths = formData.get("shelf_life_months");
@@ -138,19 +138,27 @@ export async function changeMixingStage(itemId: number, templateId: number, oper
 }
 
 export async function addMixingStageStep(itemId: number, templateId: number, stageId: number, fields: FormData) {
+  const rawOrder = fields.get("step_order");
+  return saveMixingStageStep(itemId, templateId, stageId, "POST", {
+    step_order: typeof rawOrder === "string" ? Number(rawOrder) : undefined,
+    step_name: fields.get("step_name"),
+    submission_id: fields.get("submission_id"),
+  }, "Không thể thêm bước tiến hành. Vui lòng thử lại.");
+}
+
+export async function changeMixingStageStep(itemId: number, templateId: number, stageId: number, operation: MixingStageStepMutation) {
+  return saveMixingStageStep(itemId, templateId, stageId, "PATCH", operation, "Không thể lưu thay đổi của bước. Vui lòng thử lại.");
+}
+
+async function saveMixingStageStep(itemId: number, templateId: number, stageId: number, method: "POST" | "PATCH", body: object, fallback: string) {
   const id = z.int32().positive();
   if (![itemId, templateId, stageId].every((value) => id.safeParse(value).success)) return "Không tìm thấy giai đoạn pha chế.";
-  const rawOrder = fields.get("step_order");
   const response = await fetchItems(`/${itemId}/mixing-activity-templates/${templateId}/stages/${stageId}/steps`, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      step_order: typeof rawOrder === "string" ? Number(rawOrder) : undefined,
-      step_name: fields.get("step_name"),
-      submission_id: fields.get("submission_id"),
-    }),
+    body: JSON.stringify(body),
   });
-  return readMixingMutation(response, "Không thể thêm bước tiến hành. Vui lòng thử lại.");
+  return readMixingMutation(response, fallback);
 }
 
 async function readMixingMutation(response: Response | null, fallback: string) {
