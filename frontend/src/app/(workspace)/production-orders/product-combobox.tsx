@@ -10,7 +10,7 @@ import { searchOrderProducts } from "./actions";
 const iconButton = "absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-md text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500";
 
 export function productLabel(product: OrderProduct) {
-  return `${product.item_name} (${product.item_code}${product.item_type ? ` · ${product.item_type}` : ""})`;
+  return `${product.item_name} (${product.item_code})`;
 }
 
 export function ProductCombobox({

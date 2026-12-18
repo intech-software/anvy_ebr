@@ -13,8 +13,6 @@ const tokenSchema = z.object({
   expectedOrder: z.string().min(1),
   workbook: z.object({
     productCode: z.string().min(1).max(191),
-    productName: z.string(),
-    itemType: z.enum(['BTP', 'TP']).optional(),
     order: workbookOrderSchema,
     materials: z.array(workbookMaterialSchema).min(1).max(maxMaterialRows),
   }),

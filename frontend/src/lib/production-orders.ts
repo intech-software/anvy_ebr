@@ -7,7 +7,6 @@ const productSchema = z.object({
   id: z.number().int().positive(),
   item_code: z.string(),
   item_name: z.string(),
-  item_type: z.enum(["BTP", "TP"]).nullable(),
   unit: z.string().nullable(),
   shelf_life_months: z.int32().positive().nullable().default(null),
 });
@@ -65,7 +64,6 @@ export const productionOrderImportPreviewSchema = z.object({
     id: z.number().int().positive().nullable(),
     product_code: z.string(),
     product_name: z.string(),
-    product_type: z.enum(["BTP", "TP"]).nullable(),
   }),
   materials: z.array(productionOrderMaterialSchema.omit({ id: true })).min(1),
 });

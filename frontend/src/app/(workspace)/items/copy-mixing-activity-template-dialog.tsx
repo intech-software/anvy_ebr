@@ -96,7 +96,7 @@ function CopyTemplateForm({ pending, onSubmit }: {
             <label key={entry.id} className="flex cursor-pointer items-start gap-2 border-b border-gray-100 p-2 last:border-b-0 hover:bg-gray-50 has-checked:bg-blue-50">
               <input type="radio" name="source" value={entry.id} checked={choice === entry.id} onChange={() => select(entry.id)} className="mt-1" />
               <span className="min-w-0 text-sm">
-                <span className="block font-medium wrap-anywhere">{entry.item.item_code} · {entry.item.item_type === "UNCLASSIFIED" ? "Chưa phân loại" : entry.item.item_type} · {entry.item.item_name}</span>
+                <span className="block font-medium wrap-anywhere">{entry.item.item_code} · {entry.item.item_name}</span>
                 <span className="block wrap-anywhere text-gray-600">Phiên bản {entry.version} · {entry.batch_size} {entry.unit_of_measure} · {entry.description}</span>
               </span>
             </label>

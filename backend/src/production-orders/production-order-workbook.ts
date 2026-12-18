@@ -241,15 +241,6 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
   } = header;
 
   const productCode = cellText(sheet.getCell('C9'));
-  const productName = cellText(sheet.getCell('C8'));
-  const typeLabel = label(cellText(sheet.getCell('C10')));
-  const itemType = /^(btp|ban thanh pham|btp \(ban thanh pham\))$/.test(
-    typeLabel,
-  )
-    ? 'BTP'
-    : /^(tp|thanh pham|tp \(thanh pham\))$/.test(typeLabel)
-      ? 'TP'
-      : undefined;
   if (!productCode || productCode.length > 191)
     throw new BadRequestException('Kiểm tra mã sản phẩm ở ô C9.');
 
@@ -359,8 +350,6 @@ export async function readProductionOrderWorkbook(buffer: Buffer) {
 
   return {
     productCode,
-    productName,
-    ...(itemType ? { itemType } : {}),
     order: order.data,
     materials,
   };

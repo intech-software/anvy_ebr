@@ -7,7 +7,6 @@ export const itemSchema = z.object({
   id: z.number().int().positive(),
   item_code: z.string(),
   item_name: z.string(),
-  item_type: z.enum(["BTP", "TP"]).nullable().default(null),
   unit: z.string().nullable(),
   packaging_spec: z.string().nullable().default(null),
   carton_size: z.string().nullable().default(null),
@@ -28,7 +27,6 @@ export const itemImportPreviewSchema = z.object({
     status: z.enum(["eligible", "duplicate", "invalid"]),
     message: z.string().nullable(),
     values: z.object({
-      item_type: z.string(),
       item_code: z.string(),
       item_name: z.string(),
       unit: z.string(),

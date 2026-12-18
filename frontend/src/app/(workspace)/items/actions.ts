@@ -19,7 +19,6 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
     body: JSON.stringify({
       item_code: formData.get("item_code"),
       item_name: originalName ?? formData.get("item_name"),
-      item_type: formData.get("item_type") || null,
       unit: formData.get("unit"),
       packaging_spec: formData.get("packaging_spec"),
       carton_size: formData.get("carton_size"),
@@ -29,7 +28,7 @@ export async function saveItem(id: number | null, formData: FormData, listPage =
 
   if (response?.status === 400) return "Vui lòng kiểm tra thông tin hàng hoá.";
   if (response?.status === 404) return "Hàng hoá này không còn tồn tại.";
-  if (response?.status === 409) return "Mã hàng đã tồn tại với loại hàng hoá này.";
+  if (response?.status === 409) return "Mã hàng đã tồn tại.";
   if (!response?.ok) return "Không thể lưu hàng hoá. Vui lòng thử lại.";
 
   const result = itemSchema.safeParse(await response.json().catch(() => null));

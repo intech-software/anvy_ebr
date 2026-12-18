@@ -1,4 +1,3 @@
-import { ItemType } from '@prisma/client';
 import { z } from 'zod';
 
 const optionalItemText = z
@@ -12,11 +11,6 @@ const optionalItemText = z
 export const itemInputSchema = z.object({
   item_code: z.string().trim().min(1).max(191),
   item_name: z.string().trim().min(1).max(1000),
-  item_type: z
-    .enum([ItemType.BTP, ItemType.TP])
-    .nullable()
-    .transform((value) => value ?? ItemType.UNCLASSIFIED)
-    .optional(),
   unit: optionalItemText.transform((unit) => unit ?? null),
   packaging_spec: optionalItemText,
   carton_size: optionalItemText,

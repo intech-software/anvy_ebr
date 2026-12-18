@@ -5,7 +5,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { ItemType, Prisma, type Items } from '@prisma/client';
+import { Prisma, type Items } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
@@ -62,13 +62,6 @@ function validateItemId(id: number) {
   }
 }
 
-function serializeItem(item: Items) {
-  return {
-    ...item,
-    item_type: item.item_type === ItemType.UNCLASSIFIED ? null : item.item_type,
-  };
-}
-
 @Injectable()
 export class ItemsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -103,7 +96,7 @@ export class ItemsService {
       take: itemPageSize + 1,
     });
     return {
-      items: items.slice(0, itemPageSize).map(serializeItem),
+      items: items.slice(0, itemPageSize),
       hasMore: items.length > itemPageSize,
     };
   }
@@ -112,7 +105,7 @@ export class ItemsService {
     validateItemId(id);
     const item = await this.prisma.items.findUnique({ where: { id } });
     if (!item) throw new NotFoundException('Item not found');
-    return serializeItem(item);
+    return item;
   }
 
   async listMixingActivityTemplates(id: number) {
@@ -150,7 +143,7 @@ export class ItemsService {
         : undefined,
       select: {
         ...mixingActivityTemplateSummary,
-        item: { select: { item_code: true, item_name: true, item_type: true } },
+        item: { select: { item_code: true, item_name: true } },
       },
       orderBy: [
         { item: { item_code: 'asc' } },
@@ -703,14 +696,11 @@ export class ItemsService {
           return this.createItem(tx, actorId, data);
         }
 
-        const previous = serializeItem(await this.lockItem(tx, id));
-        const item = serializeItem(
-          await tx.items.update({ where: { id }, data }),
-        );
+        const previous = await this.lockItem(tx, id);
+        const item = await tx.items.update({ where: { id }, data });
         if (
           previous.item_code !== item.item_code ||
           previous.item_name !== item.item_name ||
-          previous.item_type !== item.item_type ||
           previous.unit !== item.unit ||
           previous.packaging_spec !== item.packaging_spec ||
           previous.carton_size !== item.carton_size ||
@@ -731,9 +721,7 @@ export class ItemsService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002')
-          throw new ConflictException(
-            'Item code already exists for this item type',
-          );
+          throw new ConflictException('Item code already exists');
         if (error.code === 'P2025')
           throw new NotFoundException('Item not found');
       }
@@ -758,7 +746,7 @@ export class ItemsService {
                 errors: [
                   {
                     row: number,
-                    message: 'Mã hàng và loại hàng hoá đã tồn tại.',
+                    message: 'Mã hàng đã tồn tại.',
                   },
                 ],
               });
@@ -778,13 +766,12 @@ export class ItemsService {
         ? [
             Prisma.sql`
       SELECT CAST(${number} AS UNSIGNED) AS source_row,
-             CAST(${item.item_code} AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS item_code,
-             CAST(${item.item_type ?? ItemType.UNCLASSIFIED} AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS item_type
+             CAST(${item.item_code} AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS item_code
     `,
           ]
         : [],
     );
-    // Match the database collation used by the unique code and type index.
+    // Match the database collation used by the unique item code index.
     const matches = candidates.length
       ? await this.prisma.$queryRaw<
           {
@@ -794,10 +781,10 @@ export class ItemsService {
           }[]
         >`
       SELECT uploaded.source_row,
-             COUNT(*) OVER (PARTITION BY uploaded.item_code, uploaded.item_type) AS file_count,
+             COUNT(*) OVER (PARTITION BY uploaded.item_code) AS file_count,
              items.id AS existing_id
       FROM (${Prisma.join(candidates, ' UNION ALL ')}) AS uploaded
-      LEFT JOIN items ON items.item_code = uploaded.item_code AND items.item_type = uploaded.item_type
+      LEFT JOIN items ON items.item_code = uploaded.item_code
     `
       : [];
     const byRow = new Map(
@@ -816,10 +803,8 @@ export class ItemsService {
       const duplicateInFile = Number(match.file_count) > 1;
       if (duplicateInCatalog || duplicateInFile) {
         const reasons = [
-          duplicateInCatalog ? 'Mã và loại hàng đã có trong danh mục.' : '',
-          duplicateInFile
-            ? 'Mã và loại hàng xuất hiện nhiều lần trong tệp.'
-            : '',
+          duplicateInCatalog ? 'Mã hàng đã có trong danh mục.' : '',
+          duplicateInFile ? 'Mã hàng xuất hiện nhiều lần trong tệp.' : '',
         ];
         return {
           number,
@@ -839,7 +824,7 @@ export class ItemsService {
     actorId: number,
     data: Prisma.ItemsCreateInput,
   ) {
-    const item = serializeItem(await tx.items.create({ data }));
+    const item = await tx.items.create({ data });
     await writeAuditLog(tx, {
       actorId,
       entityType: 'items',
@@ -863,7 +848,7 @@ export class ItemsService {
           entityId: item.id,
           entityName: item.item_name,
           action: 'DELETE',
-          oldValues: serializeItem(item),
+          oldValues: item,
         });
       });
     } catch (error) {
@@ -879,7 +864,7 @@ export class ItemsService {
 
   private async lockItem(tx: Prisma.TransactionClient, id: number) {
     const [item] = await tx.$queryRaw<Items[]>`
-      SELECT id, item_code, item_name, item_type, unit, packaging_spec, carton_size, shelf_life_months
+      SELECT id, item_code, item_name, unit, packaging_spec, carton_size, shelf_life_months
       FROM items WHERE id = ${id} FOR UPDATE
     `;
     if (!item) throw new NotFoundException('Item not found');

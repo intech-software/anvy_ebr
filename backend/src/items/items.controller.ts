@@ -98,7 +98,7 @@ export class ItemsController {
     private readonly auth: AuthService,
     config: ConfigService,
   ) {
-    this.importToken = new ImportPreviewToken(config, 'items');
+    this.importToken = new ImportPreviewToken(config, 'items-by-code');
   }
 
   @Get()
@@ -186,16 +186,7 @@ export class ItemsController {
       await readItemsWorkbook(file.buffer),
     );
     const token = eligible.length
-      ? this.importToken.issue(actorId, {
-          rows: eligible.map(({ number, item }) => ({
-            number,
-            item: {
-              ...item,
-              item_type:
-                item.item_type === 'UNCLASSIFIED' ? null : item.item_type,
-            },
-          })),
-        })
+      ? this.importToken.issue(actorId, { rows: eligible })
       : null;
     return { rows: preview, token };
   }
@@ -386,7 +377,7 @@ export class ItemsController {
   @ApiCreatedResponse({ type: ItemResponse })
   @ApiBadRequestResponse({ description: 'Dữ liệu hàng hoá không hợp lệ.' })
   @ApiConflictResponse({
-    description: 'Mã hàng đã tồn tại với loại hàng hoá này.',
+    description: 'Mã hàng đã tồn tại.',
   })
   async create(
     @Body() body: unknown,
@@ -411,7 +402,7 @@ export class ItemsController {
   })
   @ApiNotFoundResponse({ description: 'Không tìm thấy hàng hoá.' })
   @ApiConflictResponse({
-    description: 'Mã hàng đã tồn tại với loại hàng hoá này.',
+    description: 'Mã hàng đã tồn tại.',
   })
   async update(
     @Param('id', ParseIntPipe) id: number,

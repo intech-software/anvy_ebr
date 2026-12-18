@@ -9,7 +9,6 @@ export const maxItemsWorkbookBytes = 2 * 1024 * 1024;
 export const maxItemsWorkbookRows = 500;
 
 const columns = [
-  { key: 'item_type', header: 'Loại hàng hoá', width: 18 },
   { key: 'item_code', header: 'Mã hàng', width: 22 },
   { key: 'item_name', header: 'Tên hàng', width: 42 },
   { key: 'unit', header: 'Đơn vị tính', width: 16 },
@@ -93,7 +92,7 @@ export async function readItemsWorkbook(buffer: Buffer) {
     )
   ) {
     throw new BadRequestException(
-      'Tiêu đề cột không khớp với mẫu Excel đã tải xuống.',
+      'Tiêu đề cột không khớp. Vui lòng tải mẫu Excel mới nhất.',
     );
   }
 
@@ -132,9 +131,8 @@ export async function readItemsWorkbook(buffer: Buffer) {
       return;
     }
 
-    const [type, code, name, unit, packaging, carton, shelfLife] = values;
+    const [code, name, unit, packaging, carton, shelfLife] = values;
     const parsed = itemInputSchema.safeParse({
-      item_type: type?.toUpperCase() || null,
       item_code: code,
       item_name: name,
       unit,

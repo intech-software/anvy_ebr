@@ -181,12 +181,7 @@ export class WeighingReportService {
         doc,
         [
           ['Tên sản phẩm', order.item.item_name],
-          [
-            'Mã sản phẩm',
-            order.item.item_type
-              ? `${order.item.item_code} (${order.item.item_type})`
-              : order.item.item_code,
-          ],
+          ['Mã sản phẩm', order.item.item_code],
           ['Mã lệnh', order.order_code],
           ['Số lô', order.batch_number],
           ['Cỡ lô', formatQuantity(order.batch_size)],

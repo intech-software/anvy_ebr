@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { ItemType, Prisma, type Items } from '@prisma/client';
+import { Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import type { ProductionOrderWorkbook } from './production-order-workbook';
@@ -22,7 +22,6 @@ const orderSelect = {
       id: true,
       item_code: true,
       item_name: true,
-      item_type: true,
       unit: true,
     },
   },
@@ -78,17 +77,12 @@ function validateDates(productionDate: Date | null, expiryDate: Date | null) {
   }
 }
 
-function serializeOrder({ item, batch_size, ...order }: Order) {
+function serializeOrder({ batch_size, ...order }: Order) {
   return {
     ...order,
     batch_size: batch_size.toFixed(),
     production_date: dateOnly(order.production_date),
     expiry_date: dateOnly(order.expiry_date),
-    item: {
-      ...item,
-      item_type:
-        item.item_type === ItemType.UNCLASSIFIED ? null : item.item_type,
-    },
   };
 }
 
@@ -447,37 +441,25 @@ export class ProductionOrdersService {
     workbook: ProductionOrderWorkbook,
     lock: boolean,
   ) {
-    const { productCode, productName, itemType, order } = workbook;
+    const { productCode, order } = workbook;
     // A confirmation reads the product while locking it against competing imports.
-    const items = lock
-      ? await tx.$queryRaw<
-          Pick<Items, 'id' | 'item_type' | 'item_name' | 'unit'>[]
-        >`
-          SELECT id, item_type, item_name, unit FROM items WHERE item_code = ${productCode} FOR UPDATE
+    const product = lock
+      ? (
+          await tx.$queryRaw<Pick<Items, 'id' | 'item_name' | 'unit'>[]>`
+          SELECT id, item_name, unit FROM items WHERE item_code = ${productCode} FOR UPDATE
         `
-      : await tx.items.findMany({
+        )[0]
+      : await tx.items.findUnique({
           where: { item_code: productCode },
-          select: { id: true, item_type: true, item_name: true, unit: true },
+          select: { id: true, item_name: true, unit: true },
         });
-    if (!items.length)
+    if (!product)
       throw new NotFoundException(
         `Mã sản phẩm ${productCode} chưa có trong danh mục hàng hoá.`,
       );
 
-    const normalizedName = (value: string) =>
+    const normalizedUnit = (value: string) =>
       value.normalize().trim().toLocaleLowerCase('vi').replace(/\s+/g, ' ');
-    const nameMatches = items.filter(
-      (item) => normalizedName(item.item_name) === normalizedName(productName),
-    );
-    const candidates = nameMatches.length ? nameMatches : items;
-    const product =
-      candidates.length === 1
-        ? candidates[0]
-        : candidates.find((item) => item.item_type === itemType);
-    if (!product)
-      throw new ConflictException(
-        `Mã sản phẩm ${productCode} có nhiều loại hàng hoá. Kiểm tra tên và loại sản phẩm trong file.`,
-      );
 
     const unit = order.unit || product.unit;
     if (!unit)
@@ -519,7 +501,7 @@ export class ProductionOrdersService {
         (previous.order_code !== null &&
           previous.order_code !== order.order_code) ||
         !previous.batch_size.equals(order.batch_size) ||
-        normalizedName(previous.unit) !== normalizedName(unit)
+        normalizedUnit(previous.unit) !== normalizedUnit(unit)
       ) {
         throw new ConflictException(
           'Lệnh hiện có khác thông tin trong tệp. Kiểm tra mã lệnh, số lô, cỡ lô và đơn vị.',
@@ -556,8 +538,6 @@ export class ProductionOrdersService {
       id: previous?.id ?? null,
       product_code: productCode,
       product_name: product.item_name,
-      product_type:
-        product.item_type === ItemType.UNCLASSIFIED ? null : product.item_type,
       item_id: product.id,
       order_code: order.order_code,
       batch_number: order.batch_number,

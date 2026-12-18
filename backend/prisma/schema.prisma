@@ -66,17 +66,10 @@ model Departments {
   @@map("departments")
 }
 
-enum ItemType {
-  BTP
-  TP
-  UNCLASSIFIED
-}
-
 model Items {
   id                Int      @id @default(autoincrement())
-  item_code         String
+  item_code         String   @unique
   item_name         String   @db.Text
-  item_type         ItemType @default(UNCLASSIFIED)
   unit              String?
   packaging_spec    String?  @db.VarChar(191)
   carton_size       String?  @db.VarChar(191)
@@ -84,7 +77,6 @@ model Items {
   productionOrders ProductionOrders[]
   mixingActivityTemplates MixingActivityTemplates[]
 
-  @@unique([item_code, item_type])
   @@map("items")
 }
 

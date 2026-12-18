@@ -15,7 +15,7 @@ export type MixingActivityTemplate = z.infer<typeof mixingActivityTemplateSchema
 
 export const mixingTemplateSourcesSchema = z.object({
   templates: z.array(mixingActivityTemplateSchema.extend({
-    item: z.object({ item_code: z.string(), item_name: z.string(), item_type: z.enum(["BTP", "TP", "UNCLASSIFIED"]) }),
+    item: z.object({ item_code: z.string(), item_name: z.string() }),
   })),
   hasMore: z.boolean(),
 });

@@ -42,7 +42,6 @@ export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps)
   }, null);
   const [code, setCode] = useState(item?.item_code ?? "");
   const [name, setName] = useState(initialName);
-  const [itemType, setItemType] = useState<string>(item?.item_type ?? "");
   const savedUnit = item?.unit ?? "";
   const [unit, setUnit] = useState(savedUnit);
   const [packagingSpec, setPackagingSpec] = useState(item?.packaging_spec ?? "");
@@ -54,20 +53,6 @@ export function ItemForm({ item, listPage, onCancel, onCreated }: ItemFormProps)
 
   return (
     <form action={submit} className="space-y-4">
-      <div>
-        <label htmlFor={`${formId}-type`} className="mb-1 block text-sm font-medium">Loại hàng hoá</label>
-        <select
-          id={`${formId}-type`}
-          className={`${inputClass} bg-white`}
-          name="item_type"
-          value={itemType}
-          onChange={(event) => setItemType(event.target.value)}
-        >
-          <option value="">Chưa phân loại</option>
-          <option value="BTP">BTP (Bán thành phẩm)</option>
-          <option value="TP">TP (Thành phẩm)</option>
-        </select>
-      </div>
       <div>
         <label htmlFor={`${formId}-code`} className="mb-1 block text-sm font-medium">Mã hàng</label>
         <input

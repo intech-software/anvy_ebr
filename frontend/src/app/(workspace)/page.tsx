@@ -37,7 +37,6 @@ function ProductLink({ item }: { item: ProductionOrder["item"] }) {
       <Link href={`/items?item=${item.id}`} className="font-medium text-blue-700 hover:underline">
         {item.item_code}
       </Link>
-      {item.item_type && <span className="ml-1">({item.item_type})</span>}
     </>
   );
 }
@@ -246,11 +245,6 @@ function GroupedOrderList({
                   </div>
                   <div className="max-w-28 shrink-0 text-right sm:max-w-40">
                     <p className="text-sm tabular-nums wrap-anywhere text-gray-700">{formatBatchSize(order.batch_size)} {order.unit}</p>
-                    {order.item.item_type && (
-                      <span aria-label={order.item.item_type === "BTP" ? "Bán thành phẩm" : "Thành phẩm"} className="mt-1.5 inline-block rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-gray-200">
-                        {order.item.item_type}
-                      </span>
-                    )}
                   </div>
                 </Link>
                 <OrderRowMenu batchNumber={order.batch_number}

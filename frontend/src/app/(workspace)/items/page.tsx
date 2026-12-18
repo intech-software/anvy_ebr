@@ -100,7 +100,7 @@ export default async function ItemsPage({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-gray-900">{item.item_name}</p>
                       <p className="mt-1 truncate text-sm text-gray-600">
-                        {item.item_code} · {item.item_type ?? "Chưa phân loại"}
+                        {item.item_code}
                       </p>
                     </div>
                     <span className="max-w-1/3 shrink-0 truncate text-sm text-gray-700">
@@ -198,7 +198,6 @@ export default async function ItemsPage({
                   </h2>
                   <dl className="space-y-4 py-4">
                     {([
-                      ["Loại hàng hoá", selected.item_type ?? "Chưa phân loại"],
                       ["Mã hàng hóa", selected.item_code],
                       ["Tên hàng hóa", selected.item_name],
                       ["Đơn vị tính", selected.unit ?? "—"],

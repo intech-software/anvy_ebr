@@ -110,7 +110,7 @@ function OrderImportForm({ onChooseAgain }: { onChooseAgain: () => void }) {
 function OrderImportPreview({ data: { order, materials } }: { data: ProductionOrderImportPreview }) {
   const fields = [
     ["Tên sản phẩm", order.product_name],
-    ["Mã sản phẩm", `${order.product_code}${order.product_type ? ` (${order.product_type})` : ""}`],
+    ["Mã sản phẩm", order.product_code],
     ["Mã lệnh", order.order_code],
     ["Số lô", order.batch_number],
     ["Cỡ lô", formatBatchSize(order.batch_size)],

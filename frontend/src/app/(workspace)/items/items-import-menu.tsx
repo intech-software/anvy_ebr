@@ -105,7 +105,7 @@ function ItemsImportForm({ restoreFocus, onImported, onChooseAgain }: { restoreF
       <Dialog.Description className="mt-2 text-sm text-gray-600">
         {preview
           ? eligible ? `Khi xác nhận, hệ thống sẽ nhập ${eligible} dòng đủ điều kiện.` : "Tệp này không có dòng nào đủ điều kiện nhập."
-          : "Chọn tệp .xlsx theo mẫu, tối đa 500 dòng và 2 MB. Nhập BTP hoặc TP ở cột loại hàng hoá, hoặc để trống nếu chưa phân loại."}
+          : "Chọn tệp .xlsx theo mẫu, tối đa 500 dòng và 2 MB."}
       </Dialog.Description>
       <form action={submit} className="mt-4 space-y-4">
         <input type="hidden" name="intent" value={preview ? "confirm" : "preview"} />
@@ -156,7 +156,7 @@ const statuses = {
 } as const;
 
 const columns = [
-  ["item_type", "Loại hàng"], ["item_name", "Tên hàng"], ["unit", "Đơn vị"],
+  ["item_name", "Tên hàng"], ["unit", "Đơn vị"],
   ["packaging_spec", "Quy cách đóng gói"], ["carton_size", "Cỡ thùng carton"], ["shelf_life_months", "Hạn dùng (tháng)"],
 ] as const;
 
@@ -172,7 +172,7 @@ function ItemsPreview({ preview: { rows } }: { preview: ItemImportPreview }) {
         ))}
       </ul>
       <div className="max-h-[45vh] overflow-auto rounded-md border border-gray-200">
-        <table aria-label="Kết quả kiểm tra hàng hoá theo dòng Excel" className="w-full min-w-[1040px] text-left text-sm">
+        <table aria-label="Kết quả kiểm tra hàng hoá theo dòng Excel" className="w-full min-w-[960px] text-left text-sm">
           <thead className="sticky top-0 bg-gray-50">
             <tr>
               <th scope="col" className={cell}>Dòng</th>
@@ -192,7 +192,7 @@ function ItemsPreview({ preview: { rows } }: { preview: ItemImportPreview }) {
                 </td>
                 {columns.map(([key]) => (
                   <td key={key} className={`${cell} max-w-48 wrap-anywhere`}>
-                    {values[key] || (key === "item_type" && status !== "invalid" ? "Chưa phân loại" : "—")}
+                    {values[key] || "—"}
                   </td>
                 ))}
               </tr>
