@@ -10,7 +10,7 @@ const inputClass =
   "w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const cancelClass =
   "rounded-md border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-60";
-const unitOptions = ["Hộp", "Lọ", "Viên", "Gói", "Ống"];
+const unitOptions = ["Hộp", "Chai", "Viên", "Gói", "Ống"];
 const cartonSizes = [
   "535 x 340 x 160 mm",
   "457 x 325 x 309 mm",

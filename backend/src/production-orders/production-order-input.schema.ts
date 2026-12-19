@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { normalizeUnit } from '../normalize-unit';
 
 export const idSchema = z.number().int().positive().max(2147483647);
 const optionalDate = z.iso
@@ -24,7 +25,7 @@ export const orderSchema = z.object({
     .regex(/^\d{1,15}(?:[.,]\d{1,3})?$/)
     .transform((size) => new Prisma.Decimal(size.replace(',', '.')))
     .refine((size) => size.greaterThan(0)),
-  unit: z.string().trim().min(1).max(191),
+  unit: z.string().trim().min(1).max(191).transform(normalizeUnit),
   production_date: optionalDate,
   expiry_date: optionalDate,
 });
@@ -48,7 +49,7 @@ export const materialSchema = z.object({
     .string()
     .trim()
     .max(191)
-    .transform((value) => value || null)
+    .transform((value) => (value ? normalizeUnit(value) : null))
     .nullable()
     .optional(),
 });

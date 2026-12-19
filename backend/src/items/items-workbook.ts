@@ -150,7 +150,11 @@ export async function readItemsWorkbook(buffer: Buffer) {
       });
       return;
     }
-    rows.push({ ...display, item: parsed.data });
+    rows.push({
+      ...display,
+      values: { ...display.values, unit: parsed.data.unit ?? '' },
+      item: parsed.data,
+    });
   });
 
   if (!rows.length)

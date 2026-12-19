@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const mixingActivityTemplateUnits = ["kg", "Lít", "gói", "lọ", "tuýp", "Ống", "viên"] as const;
+export const mixingActivityTemplateUnits = ["kg", "Lít", "gói", "Chai", "tuýp", "Ống", "viên"] as const;
 
 export const mixingActivityTemplateSchema = z.object({
   id: z.int32().positive(),
