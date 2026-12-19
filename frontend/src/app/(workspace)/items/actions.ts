@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
 import { menuKeyword } from "@/lib/menu-search";
-import { mixingActivityTemplateSchema, mixingTemplateSourcesSchema, type MixingStageOperation, type MixingStageStepMutation } from "@/lib/mixing-activity-templates";
+import { mixingActivityTemplateDetailSchema, mixingActivityTemplateSchema, mixingTemplateSourcesSchema, type MixingStageOperation, type MixingStageStepMutation } from "@/lib/mixing-activity-templates";
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string, keyword?: string | null) {
   const rawMonths = formData.get("shelf_life_months");
@@ -133,7 +133,7 @@ export async function changeMixingStage(itemId: number, templateId: number, oper
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(operation),
   });
-  return readMixingMutation(response, "Không thể lưu thay đổi giai đoạn. Vui lòng thử lại.");
+  return readMixingStructureMutation(response, itemId, templateId, "Không thể lưu thay đổi giai đoạn. Vui lòng thử lại.");
 }
 
 export async function addMixingStageStep(itemId: number, templateId: number, stageId: number, fields: FormData) {
@@ -157,7 +157,18 @@ async function saveMixingStageStep(itemId: number, templateId: number, stageId: 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return readMixingMutation(response, fallback);
+  return readMixingStructureMutation(response, itemId, templateId, fallback);
+}
+
+async function readMixingStructureMutation(response: Response | null, itemId: number, templateId: number, fallback: string) {
+  if (!response?.ok) return readMixingMutation(response, fallback);
+
+  const detail = await fetchItems(`/${itemId}/mixing-activity-templates/${templateId}`);
+  const result = mixingActivityTemplateDetailSchema.safeParse(detail?.ok ? await detail.json().catch(() => null) : null);
+  if (result.success) return result.data.stages;
+
+  refresh();
+  return null;
 }
 
 async function readMixingMutation(response: Response | null, fallback: string) {

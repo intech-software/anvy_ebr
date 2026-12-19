@@ -17,9 +17,10 @@ const secondary = "border border-gray-200 bg-white text-gray-700 hover:bg-gray-5
 const rowButton = "h-8 gap-1 px-2 text-xs has-[>svg]:px-2";
 const input = "h-8 px-2";
 
-export function MaterialRow({ material, orderId, canUpdate, canDelete, cellClass, quantityRows }: {
+export function MaterialRow({ material, orderId, readOnly, canUpdate, canDelete, cellClass, quantityRows }: {
   material: Material;
   orderId?: number;
+  readOnly: boolean;
   canUpdate: boolean;
   canDelete: boolean;
   cellClass: string;
@@ -68,7 +69,7 @@ export function MaterialRow({ material, orderId, canUpdate, canDelete, cellClass
     <tr className={orderId === undefined ? undefined : "hover:bg-gray-50 focus-within:bg-gray-50"}>
       <td className={`${cellClass} wrap-anywhere`}>
         {editing ? <Input {...fieldProps} name="material_name" aria-label="Tên nguyên liệu" defaultValue={name} maxLength={191} required autoFocus />
-          : orderId !== undefined && materialId !== undefined
+          : !readOnly && orderId !== undefined && materialId !== undefined
             ? <WeighingPhotosDialog orderId={orderId} material={{ id: materialId, material_name: name, batch_number: batch }} />
             : name}
       </td>
@@ -96,9 +97,9 @@ export function MaterialRow({ material, orderId, canUpdate, canDelete, cellClass
             {materialId !== undefined && previews.length ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 {previews.map(({ id }, index) => (
-                  <WeighingPhotoThumbnail key={id} orderId={orderId} materialId={materialId} photoId={id} title={`Ảnh cân ${index + 1} · ${name}`} compact />
+                  <WeighingPhotoThumbnail key={id} orderId={orderId} materialId={materialId} photoId={id} title={`Ảnh cân ${index + 1} · ${name}`} compact readOnly={readOnly} />
                 ))}
-                {morePhotos > 0 && <WeighingPhotosDialog orderId={orderId} material={{ id: materialId, material_name: name, batch_number: batch }} morePhotos={morePhotos} />}
+                {morePhotos > 0 && <WeighingPhotosDialog orderId={orderId} material={{ id: materialId, material_name: name, batch_number: batch }} morePhotos={morePhotos} readOnly={readOnly} />}
               </div>
             ) : "—"}
           </td>

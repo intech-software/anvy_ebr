@@ -212,7 +212,7 @@ function HygienePhotos({ orderId, check, compact = false }: { orderId: number; c
   );
 }
 
-export function HygieneCheckDetail({ orderId, check, closeHref }: { orderId: number; check?: HygieneCheck; closeHref: string }) {
+export function HygieneCheckDetail({ orderId, check, closeHref, readOnly }: { orderId: number; check?: HygieneCheck; closeHref: string; readOnly: boolean }) {
   return (
     <article aria-labelledby="hygiene-check-detail-title" className="mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-4">
@@ -220,7 +220,7 @@ export function HygieneCheckDetail({ orderId, check, closeHref }: { orderId: num
           {check ? `Kiểm tra vệ sinh #${check.id}` : "Kiểm tra vệ sinh"}
         </h2>
         <div className="flex items-center gap-2">
-          {check && <HygieneCheckDialog orderId={orderId} check={check} />}
+          {check && !readOnly && <HygieneCheckDialog orderId={orderId} check={check} />}
           <Link href={closeHref} aria-label="Đóng chi tiết kiểm tra vệ sinh" title="Đóng chi tiết kiểm tra vệ sinh" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
             <X aria-hidden="true" size={16} />
           </Link>

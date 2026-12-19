@@ -140,6 +140,7 @@ model ProductionOrders {
   creator_name    String    @db.VarChar(191)
   created_at      DateTime  @default(now())
   updated_at      DateTime  @default(now()) @updatedAt
+  completed_at    DateTime?
   item            Items     @relation(fields: [item_id], references: [id], onDelete: Restrict)
   creator         Users?    @relation(fields: [creator_id], references: [id], onDelete: SetNull)
   materials       ProductionOrderMaterials[]

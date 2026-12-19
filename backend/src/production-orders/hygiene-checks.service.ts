@@ -10,6 +10,10 @@ import type {
 } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
+import {
+  checkWritableProductionOrder,
+  lockWritableProductionOrder,
+} from './production-order-lock';
 import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
 type CheckInput = {
@@ -58,14 +62,11 @@ export class HygieneChecksService {
     files: Express.Multer.File[],
     checkId?: number,
   ) {
+    if (files.length) await checkWritableProductionOrder(this.prisma, orderId);
     const persist = (keys: string[]) =>
       this.prisma.$transaction(
         async (tx) => {
-          const [order] = await tx.$queryRaw<
-            { id: number }[]
-          >`SELECT id FROM production_orders WHERE id = ${orderId} FOR UPDATE`;
-          if (!order)
-            throw new NotFoundException('Lệnh sản xuất không còn tồn tại.');
+          await lockWritableProductionOrder(tx, orderId);
 
           const previous = await tx.productionOrderHygieneChecks.findUnique({
             where:

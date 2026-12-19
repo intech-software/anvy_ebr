@@ -32,6 +32,7 @@ export async function saveWeighingPhotos(orderId: number, materialId: number, da
   const response = await fetch(`/api/production-orders${weighingPhotosPath(orderId, materialId)}`, { method: "POST", body: data });
   if (response.status === 413) return { error: weighingPhotoLimits };
   if (response.status === 401) return { error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." };
+  if (response.status === 409) return { completed: true };
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) return { error: weighingUploadError.safeParse(payload).data?.message ?? "Không thể lưu ảnh cân. Vui lòng thử lại." };
   const result = weighingPhotosSchema.safeParse(payload);

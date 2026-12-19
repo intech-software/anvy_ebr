@@ -3,7 +3,7 @@
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, Copy, EllipsisVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
-import { Fragment, useRef, useState, useTransition, type FormEvent } from "react";
+import { Fragment, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,11 +34,45 @@ const stepSuccess = {
   duplicate: "Đã nhân bản bước ngay phía dưới.",
 };
 
-export function MixingActivityStageTable({ itemId, templateId, stages }: {
+function focusWithoutScrolling(field: HTMLElement | null) {
+  field?.focus({ preventScroll: true });
+}
+
+function RowMenu({ label, disabled, focusTransferred, children }: {
+  label: string;
+  disabled: boolean;
+  focusTransferred: boolean;
+  children: ReactNode;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <Button ref={trigger} type="button" disabled={disabled} aria-label={label}
+          className="size-7 shrink-0 bg-transparent p-0 text-gray-700 hover:bg-gray-100 has-[>svg]:px-0">
+          <EllipsisVertical aria-hidden="true" className="size-4" />
+        </Button>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content align="end" sideOffset={4} className="z-30 min-w-44 rounded-md border border-gray-200 bg-white p-1 font-sans text-gray-900 shadow-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (!focusTransferred) focusWithoutScrolling(trigger.current);
+          }}>
+          {children}
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
+
+export function MixingActivityStageTable({ itemId, templateId, stages: initialStages }: {
   itemId: number;
   templateId: number;
   stages: MixingActivityStage[];
 }) {
+  const [updated, setUpdated] = useState<{ base: MixingActivityStage[]; stages: MixingActivityStage[] } | null>(null);
+  const stages = updated?.base === initialStages ? updated.stages : initialStages;
   const [editor, setEditor] = useState<Editor | null>(null);
   const [stepEditor, setStepEditor] = useState<StepEditor | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
@@ -47,14 +81,16 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
   const inFlight = useRef(false);
   const editing = editor !== null || stepEditor !== null;
 
-  function perform(request: () => Promise<string>, success: string, done?: () => void) {
+  function perform(request: () => Promise<string | MixingActivityStage[] | null>, success: string, done?: () => void) {
     if (inFlight.current) return;
     inFlight.current = true;
     startTransition(async () => {
       try {
-        const message = await request();
-        if (message) toast.error(message);
+        const result = await request();
+        if (typeof result === "string") toast.error(result);
         else {
+          if (result) setUpdated({ base: initialStages, stages: result });
+          else setUpdated(null);
           toast.success(success);
           done?.();
         }
@@ -109,7 +145,7 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
               <span aria-hidden="true" className="font-medium">:</span>
             </div>
             <Input className={`${field} min-w-28 flex-1`} name="stage_name" aria-label="Tên giai đoạn" placeholder="Nhập tên giai đoạn"
-              defaultValue={current.stage?.stage_name} maxLength={255} disabled={pending} autoFocus required />
+              ref={focusWithoutScrolling} defaultValue={current.stage?.stage_name} maxLength={255} disabled={pending} required />
             <div className="ml-auto flex shrink-0 gap-2 font-sans">
               <Button type="submit" className="h-8 text-xs" disabled={pending}>{pending ? "Đang lưu…" : "Lưu"}</Button>
               <Button type="button" className={cancelButton} disabled={pending} onClick={() => setEditor(null)}>Hủy</Button>
@@ -164,7 +200,7 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
               <span aria-hidden="true" className="font-medium">:</span>
             </div>
             <Textarea className="min-h-8 min-w-28 flex-1 resize-y rounded-sm border-black px-2 py-1 leading-6"
-              name="step_name" aria-label="Tên bước" placeholder="Nhập tên bước" defaultValue={step?.step_name} autoFocus rows={1} maxLength={255} disabled={pending} required />
+              name="step_name" aria-label="Tên bước" placeholder="Nhập tên bước" ref={focusWithoutScrolling} defaultValue={step?.step_name} rows={1} maxLength={255} disabled={pending} required />
             <div className="ml-auto flex shrink-0 gap-2 font-sans">
               <Button type="submit" className="h-8 text-xs" disabled={pending}>{pending ? "Đang lưu…" : "Lưu"}</Button>
               <Button type="button" className={cancelButton} disabled={pending} onClick={closeStepEditor}>Hủy</Button>
@@ -204,59 +240,39 @@ export function MixingActivityStageTable({ itemId, templateId, stages }: {
                     <td colSpan={3} className="h-8 border border-black px-2 py-0.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="min-w-0 wrap-anywhere font-medium">Giai đoạn {stage.stage_order}: {stage.stage_name}</span>
-                        <Dropdown.Root modal={false}>
-                          <Dropdown.Trigger asChild>
-                            <Button type="button" disabled={pending || editing} aria-label={`Thao tác giai đoạn ${stage.stage_order}`}
-                              className="size-7 bg-transparent p-0 text-gray-700 hover:bg-gray-100 has-[>svg]:px-0">
-                              <EllipsisVertical aria-hidden="true" className="size-4" />
-                            </Button>
-                          </Dropdown.Trigger>
-                          <Dropdown.Portal>
-                            <Dropdown.Content align="end" sideOffset={4} className="z-30 min-w-44 rounded-md border border-gray-200 bg-white p-1 font-sans text-gray-900 shadow-md">
-                              <Dropdown.Item className={menuItem} onSelect={() => startStepEditor(stage.id)}><Plus aria-hidden="true" size={16} /> Thêm bước</Dropdown.Item>
-                              <Dropdown.Item className={menuItem} onSelect={() => run({ operation: "duplicate", stage_id: stage.id, submission_id: uuid() })}><Copy aria-hidden="true" size={16} /> Nhân bản</Dropdown.Item>
-                              <Dropdown.Item className={menuItem} disabled={index === 0} onSelect={() => move(stage, stages[index - 1], "up")}><ArrowUp aria-hidden="true" size={16} /> Di chuyển lên trên</Dropdown.Item>
-                              <Dropdown.Item className={menuItem} disabled={index === stages.length - 1} onSelect={() => move(stage, stages[index + 1], "down")}><ArrowDown aria-hidden="true" size={16} /> Di chuyển xuống dưới</Dropdown.Item>
-                              <Dropdown.Item className={menuItem} onSelect={() => startEditing({ stage })}><Pencil aria-hidden="true" size={16} /> Sửa</Dropdown.Item>
-                              <Dropdown.Item className={`${menuItem} text-red-700`} onSelect={() => setDeleting({ stage })}><Trash2 aria-hidden="true" size={16} /> Xóa</Dropdown.Item>
-                            </Dropdown.Content>
-                          </Dropdown.Portal>
-                        </Dropdown.Root>
+                        <RowMenu label={`Thao tác giai đoạn ${stage.stage_order}`} disabled={pending || editing} focusTransferred={editing || deleting !== null}>
+                          <Dropdown.Item className={menuItem} onSelect={() => startStepEditor(stage.id)}><Plus aria-hidden="true" size={16} /> Thêm bước</Dropdown.Item>
+                          <Dropdown.Item className={menuItem} onSelect={() => run({ operation: "duplicate", stage_id: stage.id, submission_id: uuid() })}><Copy aria-hidden="true" size={16} /> Nhân bản</Dropdown.Item>
+                          <Dropdown.Item className={menuItem} disabled={index === 0} onSelect={() => move(stage, stages[index - 1], "up")}><ArrowUp aria-hidden="true" size={16} /> Di chuyển lên trên</Dropdown.Item>
+                          <Dropdown.Item className={menuItem} disabled={index === stages.length - 1} onSelect={() => move(stage, stages[index + 1], "down")}><ArrowDown aria-hidden="true" size={16} /> Di chuyển xuống dưới</Dropdown.Item>
+                          <Dropdown.Item className={menuItem} onSelect={() => startEditing({ stage })}><Pencil aria-hidden="true" size={16} /> Sửa</Dropdown.Item>
+                          <Dropdown.Item className={`${menuItem} text-red-700`} onSelect={() => setDeleting({ stage })}><Trash2 aria-hidden="true" size={16} /> Xóa</Dropdown.Item>
+                        </RowMenu>
                       </div>
                     </td>
                   </tr>
                 )}
+                {stepEditor?.stageId === stage.id && !stepEditor.step && renderStepEditor(stage)}
                 {stage.steps.map((step, stepIndex) => stepEditor?.step?.id === step.id ? renderStepEditor(stage, step) : (
                   <tr key={step.id}>
                     <td className="border border-black px-2 py-1.5 text-sm">
                       <div className="flex items-center justify-between gap-2">
                         <span className="min-w-0 whitespace-pre-wrap wrap-anywhere">Bước {step.step_order}: {step.step_name}</span>
-                        <Dropdown.Root modal={false}>
-                          <Dropdown.Trigger asChild>
-                            <Button type="button" disabled={pending || editing} aria-label={`Thao tác bước ${step.step_order}, giai đoạn ${stage.stage_order}`}
-                              className="size-7 shrink-0 bg-transparent p-0 text-gray-700 hover:bg-gray-100 has-[>svg]:px-0">
-                              <EllipsisVertical aria-hidden="true" className="size-4" />
-                            </Button>
-                          </Dropdown.Trigger>
-                          <Dropdown.Portal>
-                            <Dropdown.Content align="end" sideOffset={4} className="z-30 min-w-44 rounded-md border border-gray-200 bg-white p-1 font-sans text-gray-900 shadow-md">
-                              <Dropdown.Item className={menuItem} onSelect={() => runStep(stage.id, { operation: "duplicate", step_id: step.id, submission_id: uuid() })}><Copy aria-hidden="true" size={16} /> Nhân bản</Dropdown.Item>
-                              <Dropdown.Item className={menuItem} disabled={stepIndex === 0}
-                                onSelect={() => runStep(stage.id, { operation: "move", step_id: step.id, target_id: stage.steps[stepIndex - 1].id, direction: "up" })}><ArrowUp aria-hidden="true" size={16} /> Di chuyển lên trên</Dropdown.Item>
-                              <Dropdown.Item className={menuItem} disabled={stepIndex === stage.steps.length - 1}
-                                onSelect={() => runStep(stage.id, { operation: "move", step_id: step.id, target_id: stage.steps[stepIndex + 1].id, direction: "down" })}><ArrowDown aria-hidden="true" size={16} /> Di chuyển xuống dưới</Dropdown.Item>
-                              <Dropdown.Item className={menuItem} onSelect={() => startStepEditor(stage.id, step)}><Pencil aria-hidden="true" size={16} /> Sửa</Dropdown.Item>
-                              <Dropdown.Item className={`${menuItem} text-red-700`} onSelect={() => setDeleting({ stage, step })}><Trash2 aria-hidden="true" size={16} /> Xóa</Dropdown.Item>
-                            </Dropdown.Content>
-                          </Dropdown.Portal>
-                        </Dropdown.Root>
+                        <RowMenu label={`Thao tác bước ${step.step_order}, giai đoạn ${stage.stage_order}`} disabled={pending || editing} focusTransferred={editing || deleting !== null}>
+                          <Dropdown.Item className={menuItem} onSelect={() => runStep(stage.id, { operation: "duplicate", step_id: step.id, submission_id: uuid() })}><Copy aria-hidden="true" size={16} /> Nhân bản</Dropdown.Item>
+                          <Dropdown.Item className={menuItem} disabled={stepIndex === 0}
+                            onSelect={() => runStep(stage.id, { operation: "move", step_id: step.id, target_id: stage.steps[stepIndex - 1].id, direction: "up" })}><ArrowUp aria-hidden="true" size={16} /> Di chuyển lên trên</Dropdown.Item>
+                          <Dropdown.Item className={menuItem} disabled={stepIndex === stage.steps.length - 1}
+                            onSelect={() => runStep(stage.id, { operation: "move", step_id: step.id, target_id: stage.steps[stepIndex + 1].id, direction: "down" })}><ArrowDown aria-hidden="true" size={16} /> Di chuyển xuống dưới</Dropdown.Item>
+                          <Dropdown.Item className={menuItem} onSelect={() => startStepEditor(stage.id, step)}><Pencil aria-hidden="true" size={16} /> Sửa</Dropdown.Item>
+                          <Dropdown.Item className={`${menuItem} text-red-700`} onSelect={() => setDeleting({ stage, step })}><Trash2 aria-hidden="true" size={16} /> Xóa</Dropdown.Item>
+                        </RowMenu>
                       </div>
                     </td>
                     <td className="border border-black" />
                     <td className="border border-black" />
                   </tr>
                 ))}
-                {stepEditor?.stageId === stage.id && !stepEditor.step && renderStepEditor(stage)}
                 {index + 1 < stages.length && !editing && (
                   <tr className="h-0"><td colSpan={3} className="relative h-0 p-0">
                     <Button type="button" disabled={pending} title={`Thêm giai đoạn trước giai đoạn ${index + 2}`} aria-label={`Thêm giai đoạn trước giai đoạn ${index + 2}`}

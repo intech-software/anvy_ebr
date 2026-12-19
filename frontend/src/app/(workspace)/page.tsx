@@ -20,15 +20,19 @@ import { MixingRecordDetail, MixingRecordsPanel } from "./production-orders/mixi
 import { HygieneCheckDetail, HygieneCheckDialog, InlineHygieneChecks } from "./production-orders/hygiene-checks";
 import { formatBatchSize, MaterialsTable, OrderDate } from "./production-orders/materials-table";
 import { menuKeyword } from "@/lib/menu-search";
-import { DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
+import { CompleteOrderDialog, DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
 import { OrderImportDialog } from "./production-orders/order-import-dialog";
-import { OrderRowMenu } from "./production-orders/order-row-menu";
 import { OrderHistory } from "./production-orders/order-history";
 
 const groupDateFormatter = new Intl.DateTimeFormat("vi-VN", {
   day: "numeric",
   month: "numeric",
   year: "numeric",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+const completionDateFormatter = new Intl.DateTimeFormat("vi-VN", {
+  dateStyle: "short",
+  timeStyle: "short",
   timeZone: "Asia/Ho_Chi_Minh",
 });
 function ProductLink({ item }: { item: ProductionOrder["item"] }) {
@@ -143,10 +147,15 @@ export default async function Home({
     <section className="m-2 h-[calc(100%_-_1rem)] overflow-hidden rounded-lg bg-white shadow-md">
       <DetailLayout list={<div className="h-full overflow-auto">{listing}</div>}>
         <section aria-label="Chi tiết lệnh sản xuất" className="h-full min-w-0 overflow-auto p-4">
+          {selected && !selected.completed_at && (viewingMaterials || viewingHygieneCheck || viewingMixing) && (
+            <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 flex justify-end border-b border-gray-200 bg-white px-4 py-2">
+              <CompleteOrderDialog key={selected.id} orderId={selected.id} batchNumber={selected.batch_number} />
+            </div>
+          )}
           {selected && viewingMaterials ? (
             <OrderMaterials key={selected.id} order={selected} materials={materials} access={materialAccess} closeHref={detailHref} />
           ) : selected && viewingHygieneCheck ? (
-            <HygieneCheckDetail key={hygieneCheckId} orderId={selected.id} check={selectedCheck} closeHref={detailHref} />
+            <HygieneCheckDetail key={hygieneCheckId} orderId={selected.id} check={selectedCheck} closeHref={detailHref} readOnly={selected.completed_at !== null} />
           ) : selected && viewingMixing ? (
             recordId === undefined ? <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} closeHref={detailHref} />
               : <MixingRecordDetail order={selected} record={mixingRecordSchema.safeParse(mixingPayload).data}
@@ -167,16 +176,20 @@ export default async function Home({
                   {selected && (
                     <>
                       <OrderHistory key={`history-${selected.id}`} order={selected} />
-                      <OrderDialog
-                        key={selected.id}
-                        order={selected}
-                        listPage={page}
-                        initialProducts={products}
-                        open={editing}
-                        openHref={href(page, selected.id, "edit")}
-                        closeHref={detailHref}
-                      />
-                      <DeleteOrderDialog key={`delete-${selected.id}`} order={selected} listPage={page} />
+                      {!selected.completed_at && (
+                        <>
+                          <OrderDialog
+                            key={selected.id}
+                            order={selected}
+                            listPage={page}
+                            initialProducts={products}
+                            open={editing}
+                            openHref={href(page, selected.id, "edit")}
+                            closeHref={detailHref}
+                          />
+                          <DeleteOrderDialog key={`delete-${selected.id}`} order={selected} listPage={page} />
+                        </>
+                      )}
                     </>
                   )}
                   <Link href={listHref} aria-label="Đóng chi tiết" title="Đóng chi tiết" className="grid size-9 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
@@ -243,14 +256,13 @@ function GroupedOrderList({
                     </p>
                     {order.order_code && <p className="mt-0.5 truncate text-xs text-gray-500" title={`Mã lệnh ${order.order_code}`}>{order.order_code}</p>}
                   </div>
-                  <div className="max-w-28 shrink-0 text-right sm:max-w-40">
-                    <p className="text-sm tabular-nums wrap-anywhere text-gray-700">{formatBatchSize(order.batch_size)} {order.unit}</p>
-                  </div>
                 </Link>
-                <OrderRowMenu batchNumber={order.batch_number}
-                  editHref={href(page, order.id, "edit")}
-                  materialsHref={href(page, order.id, "materials")}
-                  reportHref={`/api/production-orders/${order.id}/weighing-report`} />
+                <div className="mr-1 flex max-w-32 shrink-0 flex-col items-end gap-1 text-right sm:max-w-40">
+                  <p className="text-sm tabular-nums wrap-anywhere text-gray-700">{formatBatchSize(order.batch_size)} {order.unit}</p>
+                  {order.completed_at
+                    ? <p className="text-xs font-medium text-emerald-700">Đã kết thúc sản xuất</p>
+                    : <CompleteOrderDialog orderId={order.id} batchNumber={order.batch_number} />}
+                </div>
               </li>
             ))}
           </ul>
@@ -268,6 +280,9 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
     ["Cỡ lô", formatBatchSize(order.batch_size)],
     ["Đơn vị tính", order.unit],
     ["Ngày sản xuất", <OrderDate key="production-date" value={order.production_date} />],
+    ["Kết thúc sản xuất", order.completed_at
+      ? <time key="completion-date" dateTime={order.completed_at}>{completionDateFormatter.format(new Date(order.completed_at))}</time>
+      : "—"],
     ["Hạn sử dụng", <OrderDate key="expiry-date" value={order.expiry_date} />],
     ["Người tạo", order.creator_name],
   ] as const;
@@ -281,13 +296,14 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white">
             <FileText aria-hidden="true" className="size-5" />
           </span>
-          Chụp ảnh cân
+          {order.completed_at ? "Xem phiếu cân" : "Chụp ảnh cân"}
         </Link>
-        <HygieneCheckDialog orderId={order.id} />
+        {!order.completed_at && <HygieneCheckDialog orderId={order.id} />}
         <Link href={mixingHref} className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><FileText aria-hidden="true" className="size-5" /></span>
           Phiếu pha chế
         </Link>
+        {!order.completed_at && <CompleteOrderDialog key={order.id} orderId={order.id} batchNumber={order.batch_number} toolbar />}
         <a href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Download aria-hidden="true" className="size-5" /></span>
           Tải ảnh xuống
@@ -311,6 +327,7 @@ function OrderMaterials({ order, materials, access, closeHref }: {
   access?: MaterialPermissions;
   closeHref?: string;
 }) {
+  const readOnly = order.completed_at !== null;
   return (
     <article aria-labelledby="weighing-sheet-title" className={`mx-auto w-full min-w-0 max-w-4xl rounded-md border border-gray-200 bg-white p-3 shadow-md sm:p-4 ${closeHref ? "" : "mt-4"}`}>
       <header className={`flex flex-wrap items-center justify-between gap-2 ${closeHref ? "border-b border-gray-200 pb-3" : ""}`}>
@@ -326,8 +343,8 @@ function OrderMaterials({ order, materials, access, closeHref }: {
           {closeHref && <p className="mt-1 text-sm wrap-anywhere text-gray-600">Lệnh sản xuất {order.order_code ?? `#${order.id}`}</p>}
         </div>
         <div className="flex items-center gap-2">
-          {closeHref && access?.canCreate && <MaterialDialog orderId={order.id} />}
-          <WeighingImportMenu key={order.id} orderId={order.id} canImport={access?.canCreate ?? false} />
+          {closeHref && !readOnly && access?.canCreate && <MaterialDialog orderId={order.id} />}
+          {!readOnly && <WeighingImportMenu key={order.id} orderId={order.id} canImport={access?.canCreate ?? false} />}
           {closeHref && (
             <Link href={closeHref} aria-label="Đóng phiếu cân" title="Đóng phiếu cân" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
               <X aria-hidden="true" size={16} />
@@ -340,7 +357,7 @@ function OrderMaterials({ order, materials, access, closeHref }: {
           {materials ? "Chưa có nguyên liệu trong phiếu cân." : "Không thể tải nguyên liệu trong phiếu cân."}
         </p>
       ) : (
-        <MaterialsTable materials={materials} orderId={order.id} canUpdate={access?.canUpdate} canDelete={access?.canDelete} />
+        <MaterialsTable materials={materials} orderId={order.id} readOnly={readOnly} canUpdate={!readOnly && access?.canUpdate} canDelete={!readOnly && access?.canDelete} />
       )}
     </article>
   );

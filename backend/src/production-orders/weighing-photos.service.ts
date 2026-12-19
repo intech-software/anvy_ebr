@@ -7,7 +7,10 @@ import {
 import { Prisma } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
-
+import {
+  checkWritableProductionOrder,
+  lockWritableProductionOrder,
+} from './production-order-lock';
 import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
 const photoSummary = {
@@ -50,6 +53,7 @@ export class WeighingPhotosService {
   ) {
     if (!files.length)
       throw new BadRequestException('Hãy chọn ít nhất một ảnh cân.');
+    await checkWritableProductionOrder(this.prisma, orderId);
     const material = await this.prisma.productionOrderMaterials.findUnique({
       where: { id: materialId, production_order_id: orderId },
       select: { material_name: true },
@@ -63,13 +67,11 @@ export class WeighingPhotosService {
     const persist = (keys: string[]) =>
       this.prisma.$transaction(
         async (tx) => {
-          const [order] = await tx.$queryRaw<{ id: number }[]>`
-          SELECT id FROM production_orders WHERE id = ${orderId} FOR UPDATE
-        `;
+          await lockWritableProductionOrder(tx, orderId);
           const [locked] = await tx.$queryRaw<{ id: number }[]>`
         SELECT id FROM production_order_materials WHERE id = ${materialId} AND production_order_id = ${orderId} FOR UPDATE
       `;
-          if (!order || !locked)
+          if (!locked)
             throw new NotFoundException('Nguyên liệu không còn tồn tại.');
           const photographer = await tx.users.findUnique({
             where: { id: photographerId },
@@ -150,10 +152,7 @@ export class WeighingPhotosService {
     actorId: number,
   ) {
     const key = await this.prisma.$transaction(async (tx) => {
-      const [order] = await tx.$queryRaw<{ id: number }[]>`
-        SELECT id FROM production_orders WHERE id = ${orderId} FOR UPDATE
-      `;
-      if (!order) throw new NotFoundException('Không tìm thấy lệnh sản xuất.');
+      await lockWritableProductionOrder(tx, orderId);
 
       const photo = await tx.productionOrderWeighingPhotos.findUnique({
         where: {

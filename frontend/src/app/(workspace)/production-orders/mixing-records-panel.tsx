@@ -50,7 +50,7 @@ export function MixingRecordsPanel({ order, list, page, keyword, closeHref }: {
               <p className="mt-1 text-sm text-gray-600">Số lô: {order.batch_number}</p>
             </div>
             <div className="flex items-center gap-2">
-              {list && <AddMixingRecordDialog orderId={order.id} batchNumber={order.batch_number} templates={list.templates} listHref={listHref} />}
+              {list && !order.completed_at && <AddMixingRecordDialog orderId={order.id} batchNumber={order.batch_number} templates={list.templates} listHref={listHref} />}
               <Link href={closeHref} aria-label="Đóng phiếu pha chế" className="grid size-8 place-items-center rounded-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600"><X aria-hidden="true" size={16} /></Link>
             </div>
           </>
@@ -78,7 +78,7 @@ export function MixingRecordsPanel({ order, list, page, keyword, closeHref }: {
                 </div>
                 <time className="text-gray-600" dateTime={record.created_at}>{dateFormatter.format(new Date(record.created_at))}</time>
               </Link>
-              <MixingRecordRowMenu orderId={order.id} recordId={record.id} description={record.description} />
+              {!order.completed_at && <MixingRecordRowMenu orderId={order.id} recordId={record.id} description={record.description} />}
             </li>
           ))}
         </ul>
@@ -114,7 +114,7 @@ export function MixingRecordDetail({ order, record, backHref, fromOrder }: {
                   <tr key={step.id}>
                     <td className="border border-black px-2 py-2 whitespace-pre-wrap wrap-anywhere">Bước {step.step_order}: {step.step_name}</td>
                     <td className="border border-black p-2 text-center">
-                      <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="capture" completed={record.completed_at !== null} />
+                      <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="capture" completed={order.completed_at !== null || record.completed_at !== null} />
                     </td>
                     <td className="border border-black p-2 text-center">
                       <MixingStepPhotoDialog orderId={order.id} recordId={record.id} batchNumber={order.batch_number} step={step} mode="view" />
@@ -129,7 +129,7 @@ export function MixingRecordDetail({ order, record, backHref, fromOrder }: {
           </table>
         </div>
       )}
-      {record && <MixingRecordCompletion orderId={order.id} recordId={record.id} signer={record.completed_by_name} signedAt={record.completed_at}
+      {record && (!order.completed_at || record.completed_at) && <MixingRecordCompletion orderId={order.id} recordId={record.id} signer={record.completed_by_name} signedAt={record.completed_at}
         signedLabel={record.completed_at ? photoTimeFormatter.format(new Date(record.completed_at)) : null} />}
     </article>
   );

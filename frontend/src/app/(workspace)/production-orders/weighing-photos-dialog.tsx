@@ -5,12 +5,12 @@ import { Camera, ImagePlus, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ImagePreview } from "@/components/image-preview";
 import { uuid } from "@/lib/uuid";
 import { saveWeighingPhotos, validateWeighingPhotos, weighingPhotoFormats, weighingPhotosPath, type WeighingPhoto } from "@/lib/weighing-photos";
-import { deleteWeighingPhoto, listWeighingPhotos } from "./actions";
+import { checkWeighingPhotoCapture, deleteWeighingPhoto, listWeighingPhotos } from "./actions";
 
 const secondaryButton = "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50";
 const photoButton = `${secondaryButton} text-slate-900 shadow-xs`;
@@ -18,16 +18,53 @@ const photoButton = `${secondaryButton} text-slate-900 shadow-xs`;
 type Material = { id: number; material_name: string; batch_number: string | null };
 type QueuedPhoto = { file: File; url: string };
 
-export function WeighingPhotosDialog({ orderId, material, morePhotos }: { orderId: number; material: Material; morePhotos?: number }) {
+export function WeighingPhotosDialog({ orderId, material, morePhotos, readOnly = false }: { orderId: number; material: Material; morePhotos?: number; readOnly?: boolean }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [checkingOpen, startCheckingOpen] = useTransition();
   const galleryOnly = morePhotos !== undefined;
+  const canCapture = !readOnly && !galleryOnly;
+
+  const handleCompleted = useCallback(() => {
+    setOpen(false);
+    router.refresh();
+    toast.info("Lệnh đã kết thúc sản xuất. Ảnh cân hiện chỉ có thể xem.");
+  }, [router]);
+
+  const verifyCapture = useCallback(async () => {
+    if (!canCapture) return false;
+    const status = await checkWeighingPhotoCapture(orderId).catch(() => "unavailable");
+    if (status === "completed") handleCompleted();
+    else if (status === "unavailable") toast.error("Không thể kiểm tra trạng thái lô. Vui lòng thử lại.");
+    return status === "open";
+  }, [canCapture, handleCompleted, orderId]);
+
+  useEffect(() => {
+    if (!open || !canCapture) return;
+    function checkOnFocus() {
+      void verifyCapture();
+    }
+    window.addEventListener("focus", checkOnFocus);
+    return () => window.removeEventListener("focus", checkOnFocus);
+  }, [open, canCapture, verifyCapture]);
+
+  function changeOpen(next: boolean) {
+    if (!next || galleryOnly) {
+      setOpen(next);
+    } else if (canCapture && !checkingOpen) {
+      startCheckingOpen(async () => {
+        if (await verifyCapture()) setOpen(true);
+      });
+    }
+  }
+
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root open={open && (galleryOnly || canCapture)} onOpenChange={changeOpen}>
       <Dialog.Trigger asChild>
         {galleryOnly ? (
           <Button type="button" aria-label={`Xem tất cả ảnh của ${material.material_name}`} className={`h-9 px-2 text-xs ${secondaryButton}`}>+{morePhotos}</Button>
         ) : (
-          <Button type="button" className="h-auto max-w-full justify-start gap-1.5 bg-transparent p-0 text-left font-normal whitespace-normal text-current hover:bg-transparent hover:underline has-[>svg]:px-0" title="Chụp ảnh cân">
+          <Button type="button" disabled={!canCapture || checkingOpen} className="h-auto max-w-full justify-start gap-1.5 bg-transparent p-0 text-left font-normal whitespace-normal text-current hover:bg-transparent hover:underline has-[>svg]:px-0" title="Chụp ảnh cân">
             <Camera aria-hidden="true" className="size-4" />
             <span className="min-w-0 wrap-anywhere">{material.material_name}</span>
           </Button>
@@ -39,20 +76,26 @@ export function WeighingPhotosDialog({ orderId, material, morePhotos }: { orderI
           title={galleryOnly ? "Ảnh đã chụp" : "Chụp ảnh cân"}
           description={`${material.material_name}${material.batch_number ? ` · Số lô ${material.batch_number}` : ""}`}
           uploadField="weighing_id"
-          savePhotos={galleryOnly ? undefined : (data) => saveWeighingPhotos(orderId, material.id, data)}
+          verifyCapture={canCapture ? verifyCapture : undefined}
+          savePhotos={canCapture ? async (data) => {
+            const result = await saveWeighingPhotos(orderId, material.id, data);
+            if (result.completed) handleCompleted();
+            return result;
+          } : undefined}
           onSaved={() => setOpen(false)}>
-          {galleryOnly && <SavedWeighingPhotos orderId={orderId} materialId={material.id} />}
+          {galleryOnly && <SavedWeighingPhotos orderId={orderId} materialId={material.id} readOnly={readOnly} />}
         </ProductionPhotoForm>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-export function ProductionPhotoForm({ title, description, uploadField, savePhotos, onSaved, filenamePrefix = "anh-can", children }: {
+export function ProductionPhotoForm({ title, description, uploadField, savePhotos, verifyCapture, onSaved, filenamePrefix = "anh-can", children }: {
   title: string;
   description: string;
   uploadField: string;
-  savePhotos?: (data: FormData) => Promise<{ photos?: unknown[]; error?: string }>;
+  savePhotos?: (data: FormData) => Promise<{ photos?: unknown[]; error?: string; completed?: boolean }>;
+  verifyCapture?: () => Promise<boolean>;
   onSaved: () => void;
   filenamePrefix?: string;
   children?: ReactNode;
@@ -64,6 +107,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
   const [cameraOpen, setCameraOpen] = useState(false);
   const [startingCamera, setStartingCamera] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  const [checkingCapture, startCheckingCapture] = useTransition();
   const [pending, startTransition] = useTransition();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -87,9 +131,24 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
     setQueued(queue.current);
   }
 
+  function withCaptureAccess(action: () => void) {
+    if (!verifyCapture) {
+      action();
+      return;
+    }
+    if (checkingCapture) return;
+    startCheckingCapture(async () => {
+      if (await verifyCapture()) action();
+    });
+  }
+
   function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
-    addFiles(Array.from(event.target.files ?? []));
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
+    if (!files.length) return;
+    withCaptureAccess(() => {
+      if (filesInput.current) addFiles(files);
+    });
   }
 
   function removePhoto(photo: QueuedPhoto) {
@@ -100,6 +159,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
   }
 
   async function startCamera() {
+    if (!video.current) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       captureInput.current?.click();
       return;
@@ -155,7 +215,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!savePhotos || pending || capturing || !queue.current.length) return;
+    if (!savePhotos || pending || checkingCapture || capturing || !queue.current.length) return;
     const data = new FormData();
     uploadId.current ??= uuid();
     data.set(uploadField, uploadId.current);
@@ -164,6 +224,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
     startTransition(async () => {
       try {
         const result = await savePhotos(data);
+        if (result.completed) return;
         if (!result.photos) {
           toast.error(result.error ?? "Không thể lưu ảnh. Vui lòng thử lại.");
           return;
@@ -195,10 +256,10 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
         <input ref={filesInput} type="file" accept={weighingPhotoFormats} multiple onChange={chooseFiles} hidden />
         <video ref={video} autoPlay muted playsInline aria-label={`Camera · ${title}`} className={cameraOpen ? "max-h-72 w-full rounded-md bg-black" : "hidden"} />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={pending || startingCamera || capturing} onClick={cameraOpen ? capturePhoto : startCamera} className={photoButton}>
+          <Button type="button" disabled={pending || checkingCapture || startingCamera || capturing} onClick={() => withCaptureAccess(cameraOpen ? capturePhoto : startCamera)} className={photoButton}>
             <Camera aria-hidden="true" /> {startingCamera ? "Đang mở camera…" : "Chụp ảnh"}
           </Button>
-          <Button type="button" disabled={pending} onClick={() => filesInput.current?.click()} className={photoButton}>
+          <Button type="button" disabled={pending || checkingCapture} onClick={() => withCaptureAccess(() => filesInput.current?.click())} className={photoButton}>
             <ImagePlus aria-hidden="true" /> Chọn ảnh
           </Button>
           {cameraOpen && <Button type="button" onClick={stopCamera} className={secondaryButton}>Tắt camera</Button>}
@@ -221,7 +282,7 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
         )}
         <div className="flex justify-end gap-2">
           <Dialog.Close asChild><Button type="button" disabled={pending} className={secondaryButton}>Đóng</Button></Dialog.Close>
-          <Button type="submit" disabled={pending || startingCamera || capturing || !queued.length}>{pending ? "Đang lưu…" : `Lưu ảnh${queued.length ? ` (${queued.length})` : ""}`}</Button>
+          <Button type="submit" disabled={pending || checkingCapture || startingCamera || capturing || !queued.length}>{pending ? "Đang lưu…" : `Lưu ảnh${queued.length ? ` (${queued.length})` : ""}`}</Button>
         </div>
       </form>}
       {children}
@@ -229,8 +290,8 @@ export function ProductionPhotoForm({ title, description, uploadField, savePhoto
   );
 }
 
-export function WeighingPhotoThumbnail({ orderId, materialId, photoId, title, compact, onDeleted }: {
-  orderId: number; materialId: number; photoId: number; title: string; compact?: boolean;
+export function WeighingPhotoThumbnail({ orderId, materialId, photoId, title, compact, readOnly, onDeleted }: {
+  orderId: number; materialId: number; photoId: number; title: string; compact?: boolean; readOnly: boolean;
   onDeleted?: (photoId: number) => void;
 }) {
   const router = useRouter();
@@ -257,7 +318,7 @@ export function WeighingPhotoThumbnail({ orderId, materialId, photoId, title, co
   }
 
   return (
-    <ImagePreview src={src} title={title} filename={`anh-can-${photoId}`} renderActions={(close) => (
+    <ImagePreview src={src} title={title} filename={`anh-can-${photoId}`} renderActions={readOnly ? undefined : (close) => (
       <Button type="button" disabled={deleting} onClick={() => removePhoto(close)} className="h-8 border border-red-200 bg-white text-red-700 hover:bg-red-50">
         <Trash2 aria-hidden="true" /> {deleting ? "Đang xóa…" : "Xóa ảnh"}
       </Button>
@@ -272,7 +333,7 @@ export function WeighingPhotoThumbnail({ orderId, materialId, photoId, title, co
 
 const weighingDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 
-function SavedWeighingPhotos({ orderId, materialId }: { orderId: number; materialId: number }) {
+function SavedWeighingPhotos({ orderId, materialId, readOnly }: { orderId: number; materialId: number; readOnly: boolean }) {
   const [photos, setPhotos] = useState<WeighingPhoto[] | null>();
 
   useEffect(() => {
@@ -303,7 +364,7 @@ function SavedWeighingPhotos({ orderId, materialId }: { orderId: number; materia
           </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {group.map(({ id }, index) => (
-              <WeighingPhotoThumbnail key={id} orderId={orderId} materialId={materialId} photoId={id} title={`Ảnh cân ${index + 1}`}
+              <WeighingPhotoThumbnail key={id} orderId={orderId} materialId={materialId} photoId={id} title={`Ảnh cân ${index + 1}`} readOnly={readOnly}
                 onDeleted={(photoId) => setPhotos((current) => current?.filter((photo) => photo.id !== photoId))} />
             ))}
           </div>

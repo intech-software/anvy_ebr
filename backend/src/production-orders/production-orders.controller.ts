@@ -377,6 +377,17 @@ export class ProductionOrdersController {
     return this.orders.importWorkbook(actorId, workbook, expectedOrder);
   }
 
+  @Patch(':id/complete')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Kết thúc sản xuất và khóa ghi dữ liệu của lô' })
+  async complete(
+    @Param('id') id: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actorId = await this.auth.getSessionUserId(authorization);
+    await this.orders.complete(actorId, parseOrderId(id));
+  }
+
   @Patch(':id')
   @ApiOperation({ summary: 'Sửa lệnh sản xuất' })
   async update(

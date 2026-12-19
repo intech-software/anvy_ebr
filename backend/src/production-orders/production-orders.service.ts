@@ -9,6 +9,11 @@ import {
 import { Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
+import {
+  completedOrderMessage,
+  lockProductionOrder,
+  lockWritableProductionOrder,
+} from './production-order-lock';
 import type { ProductionOrderWorkbook } from './production-order-workbook';
 import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
@@ -34,6 +39,7 @@ const orderSelect = {
   creator_name: true,
   created_at: true,
   updated_at: true,
+  completed_at: true,
 } satisfies Prisma.ProductionOrdersSelect;
 
 type Order = Prisma.ProductionOrdersGetPayload<{ select: typeof orderSelect }>;
@@ -494,7 +500,9 @@ export class ProductionOrdersService {
       throw new NotFoundException('Lệnh sản xuất không còn tồn tại.');
     }
     let blockedReason: string | null = null;
-    if (previous) {
+    if (previous?.completed_at) {
+      blockedReason = completedOrderMessage;
+    } else if (previous) {
       if (
         previous.item_id !== product.id ||
         previous.batch_number !== order.batch_number ||
@@ -554,6 +562,48 @@ export class ProductionOrdersService {
       expiry_date: expiryDate,
     };
     return { previous, data, summary, blockedReason };
+  }
+
+  async complete(actorId: number, id: number) {
+    try {
+      await this.prisma.$transaction(
+        async (tx) => {
+          const order = await lockProductionOrder(tx, id);
+          if (order.completed_at) return;
+
+          const completed_at = new Date();
+          await tx.productionOrders.update({
+            where: { id },
+            data: { completed_at },
+            select: { id: true },
+          });
+          await writeAuditLog(tx, {
+            actorId,
+            entityType: 'production_orders',
+            entityId: id,
+            entityName: order.batch_number,
+            action: 'UPDATE',
+            reason: 'Kết thúc sản xuất',
+            oldValues: { completed_at: null },
+            newValues: { completed_at: completed_at.toISOString() },
+          });
+        },
+        { timeout: 30_000 },
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === 'P2028' ||
+          error.code === 'P2034' ||
+          (error.code === 'P2010' &&
+            ['1205', '1213'].includes(String(error.meta?.code))))
+      ) {
+        throw new ConflictException(
+          'Lô đang có thao tác ghi dữ liệu. Vui lòng thử kết thúc sản xuất lại.',
+        );
+      }
+      throw error;
+    }
   }
 
   async save(actorId: number, data: OrderInput, id?: number) {
@@ -685,10 +735,7 @@ export class ProductionOrdersService {
 
   private async lockOrder(tx: Prisma.TransactionClient, id: number) {
     // Serialize updates and deletes so the audit snapshot matches the saved row.
-    const [row] = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM production_orders WHERE id = ${id} FOR UPDATE
-    `;
-    if (!row) throw new NotFoundException('Production order not found');
+    await lockWritableProductionOrder(tx, id);
     return tx.productionOrders.findUniqueOrThrow({
       where: { id },
       select: orderSelect,

@@ -20,7 +20,7 @@ const entities = {
 const fieldsByEntity = {
   production_orders: {
     item_id: "Mã sản phẩm", order_code: "Mã lệnh", batch_number: "Số lô", batch_size: "Cỡ lô",
-    unit: "Đơn vị tính", production_date: "Ngày sản xuất", expiry_date: "Hạn sử dụng",
+    unit: "Đơn vị tính", production_date: "Ngày sản xuất", expiry_date: "Hạn sử dụng", completed_at: "Kết thúc sản xuất",
   },
   production_order_materials: {
     material_name: "Tên nguyên liệu", batch_number: "Số lô", actual_export_quantity: "Số lượng thực xuất",

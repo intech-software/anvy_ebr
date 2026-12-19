@@ -2,13 +2,13 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { AlertDialog } from "radix-ui";
-import { Plus, SquarePen, Trash2, X } from "lucide-react";
+import { LockKeyhole, Plus, SquarePen, Trash2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { OrderProductPage, ProductionOrder } from "@/lib/production-orders";
-import { deleteProductionOrder } from "./actions";
+import { completeProductionOrder, deleteProductionOrder } from "./actions";
 import { OrderForm } from "./order-form";
 
 const overlayClass = "fixed inset-0 z-40 bg-black/45";
@@ -61,6 +61,68 @@ export function OrderDialog({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+export function CompleteOrderDialog({ orderId, batchNumber, toolbar = false }: { orderId: number; batchNumber: string; toolbar?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const message = await completeProductionOrder(orderId);
+        if (message) {
+          setError(message);
+          return;
+        }
+        setOpen(false);
+        toast.success("Đã kết thúc sản xuất.");
+      } catch {
+        setError("Chưa nhận được xác nhận từ máy chủ. Vui lòng thử lại.");
+      }
+    });
+  }
+
+  return (
+    <AlertDialog.Root open={open} onOpenChange={(next) => {
+      if (!pending) {
+        setError(null);
+        setOpen(next);
+      }
+    }}>
+      <AlertDialog.Trigger asChild>
+        <button type="button" aria-label={`Kết thúc sản xuất lô ${batchNumber}`}
+          className={`inline-flex items-center gap-1 rounded-md font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700 ${toolbar ? "flex-col px-2 py-1 text-sm" : "px-1 py-0.5 text-right text-xs"}`}>
+          {toolbar ? (
+            <span className="grid size-10 place-items-center rounded-full bg-red-700 text-white">
+              <LockKeyhole aria-hidden="true" className="size-5" />
+            </span>
+          ) : <LockKeyhole aria-hidden="true" className="size-3 shrink-0" />}
+          Kết thúc sản xuất
+        </button>
+      </AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className={overlayClass} />
+        <AlertDialog.Content className={`${contentClass} max-w-md`}>
+          <AlertDialog.Title className="text-lg font-semibold">Kết thúc sản xuất</AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-sm wrap-anywhere text-gray-600">
+            Sau khi kết thúc lô <strong>{batchNumber}</strong>, hồ sơ chuyển sang chế độ chỉ xem. Thao tác này khóa việc nhập hoặc chỉnh sửa dữ liệu, chụp ảnh cân, kiểm tra vệ sinh và ghi phiếu pha chế.
+          </AlertDialog.Description>
+          <form onSubmit={confirm} aria-busy={pending} className="mt-4 space-y-3">
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <AlertDialog.Cancel asChild><Button type="button" className="border border-gray-200 bg-white text-gray-700 hover:bg-gray-50" disabled={pending}>Hủy</Button></AlertDialog.Cancel>
+              <Button type="submit" disabled={pending}>{pending ? "Đang kết thúc…" : "Xác nhận kết thúc"}</Button>
+            </div>
+          </form>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 

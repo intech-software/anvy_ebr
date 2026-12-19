@@ -2,9 +2,10 @@ import { MaterialRow, type Material } from "./material-row";
 
 export { formatBatchSize, OrderDate } from "./material-format";
 
-export function MaterialsTable({ materials, orderId, canUpdate = false, canDelete = false, className = "" }: {
+export function MaterialsTable({ materials, orderId, readOnly = false, canUpdate = false, canDelete = false, className = "" }: {
   materials: Material[];
   orderId?: number;
+  readOnly?: boolean;
   canUpdate?: boolean;
   canDelete?: boolean;
   className?: string;
@@ -48,7 +49,7 @@ export function MaterialsTable({ materials, orderId, canUpdate = false, canDelet
         </thead>
         <tbody>
           {materials.map((material, index) => (
-            <MaterialRow key={material.id ?? index} material={material} orderId={orderId} canUpdate={canUpdate} canDelete={canDelete} cellClass={cellClass} quantityRows={quantitySpans.get(index)} />
+            <MaterialRow key={material.id ?? index} material={material} orderId={orderId} readOnly={readOnly} canUpdate={canUpdate} canDelete={canDelete} cellClass={cellClass} quantityRows={quantitySpans.get(index)} />
           ))}
         </tbody>
       </table>

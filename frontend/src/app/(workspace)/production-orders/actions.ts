@@ -79,7 +79,7 @@ export async function saveProductionOrder(id: number | null, listPage: number, d
   if (response?.status === 400) return "Vui lòng kiểm tra thông tin lệnh sản xuất.";
   if (response?.status === 422) return "Hạn sử dụng phải bằng hoặc sau ngày sản xuất.";
   if (response?.status === 404) return "Lệnh sản xuất này không còn tồn tại.";
-  if (response?.status === 409) return "Sản phẩm hoặc tài khoản không còn khả dụng.";
+  if (response?.status === 409) return readImportError(response, await response.json().catch(() => null), "Sản phẩm hoặc tài khoản không còn khả dụng.");
   if (!response?.ok) return "Không thể lưu lệnh sản xuất. Vui lòng thử lại.";
   const result = productionOrderSchema.safeParse(await response.json().catch(() => null));
   if (!result.success) return "Không thể xác nhận lệnh sản xuất đã lưu.";
@@ -87,10 +87,26 @@ export async function saveProductionOrder(id: number | null, listPage: number, d
   return { href: productionOrdersHref(id === null ? 1 : listPage, result.data.id, undefined, undefined, menuKeyword(keyword)) };
 }
 
+export async function completeProductionOrder(id: number) {
+  if (!z.int32().positive().safeParse(id).success) return "Lệnh sản xuất không hợp lệ.";
+  const response = await fetchProductionOrders(`/${id}/complete`, { method: "PATCH", signal: AbortSignal.timeout(40_000) });
+  if (!response) return "Chưa nhận được xác nhận từ máy chủ. Vui lòng thử lại.";
+  if (!response.ok) {
+    if (response.status === 404) return "Lệnh sản xuất này không còn tồn tại.";
+    if (response.status === 409) {
+      const result = importErrorSchema.safeParse(await response.json().catch(() => null));
+      if (result.success) return result.data.message;
+    }
+    return "Không thể kết thúc sản xuất. Vui lòng thử lại.";
+  }
+  refresh();
+  return null;
+}
+
 export async function deleteProductionOrder(id: number, listPage: number, keyword?: string | null) {
   const response = await fetchProductionOrders(`/${id}`, { method: "DELETE" });
   if (response?.status !== 204 && response?.status !== 404) {
-    return "Không thể xoá lệnh sản xuất. Vui lòng thử lại.";
+    return readImportError(response, await response?.json().catch(() => null), "Không thể xoá lệnh sản xuất. Vui lòng thử lại.");
   }
   refresh();
   return { href: productionOrdersHref(listPage, undefined, undefined, undefined, menuKeyword(keyword)) };
@@ -111,6 +127,7 @@ export async function addProductionOrderMaterial(id: number, data: FormData) {
   if (response?.status === 403) return "Bạn chưa có quyền thêm nguyên liệu vào phiếu cân.";
   if (response?.status === 400) return "Vui lòng kiểm tra thông tin nguyên liệu.";
   if (response?.status === 404) return "Lệnh sản xuất này không còn tồn tại.";
+  if (response?.status === 409) return importErrorSchema.safeParse(await response.json().catch(() => null)).data?.message ?? "Không thể thêm nguyên liệu.";
   if (!response?.ok) return "Không thể thêm nguyên liệu. Vui lòng thử lại.";
   refresh();
   return "";
@@ -183,6 +200,16 @@ export async function importProductionOrderMaterials(id: number, data: FormData)
 
 const weighingPhotoIds = z.array(z.int32().positive());
 
+export async function checkWeighingPhotoCapture(orderId: number) {
+  if (!weighingPhotoIds.safeParse([orderId]).success) return "unavailable";
+  const response = await fetchProductionOrders(`/${orderId}`);
+  const result = productionOrderSchema.pick({ completed_at: true }).safeParse(
+    response?.ok ? await response.json().catch(() => null) : null,
+  );
+  if (!result.success) return "unavailable";
+  return result.data.completed_at === null ? "open" : "completed";
+}
+
 export async function listWeighingPhotos(orderId: number, materialId: number) {
   if (!weighingPhotoIds.safeParse([orderId, materialId]).success) return null;
   const response = await fetchProductionOrders(weighingPhotosPath(orderId, materialId));
@@ -198,5 +225,5 @@ export async function deleteWeighingPhoto(orderId: number, materialId: number, p
   const response = await fetchProductionOrders(`${weighingPhotosPath(orderId, materialId)}/${photoId}`, { method: "DELETE" });
   if (response?.ok) return null;
   if (response?.status === 404) return "Ảnh cân không còn tồn tại.";
-  return "Không thể xóa ảnh cân. Vui lòng thử lại.";
+  return readImportError(response, await response?.json().catch(() => null), "Không thể xóa ảnh cân. Vui lòng thử lại.");
 }

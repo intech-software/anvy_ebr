@@ -8,6 +8,10 @@ import {
 import { Prisma } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
+import {
+  checkWritableProductionOrder,
+  lockWritableProductionOrder,
+} from './production-order-lock';
 import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
 const summary = {
@@ -100,7 +104,7 @@ export class MixingRecordsService {
   ) {
     return this.prisma.$transaction(
       async (tx) => {
-        const order = await this.lockOrder(tx, orderId);
+        const order = await lockWritableProductionOrder(tx, orderId);
         const previous = await tx.productionOrderMixingRecords.findUnique({
           where: {
             production_order_id_submission_id: {
@@ -170,7 +174,7 @@ export class MixingRecordsService {
 
   async delete(orderId: number, recordId: number, actorId: number) {
     const keys = await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockOrder(tx, orderId);
+      const order = await lockWritableProductionOrder(tx, orderId);
       const record = await tx.productionOrderMixingRecords.findUnique({
         where: { id: recordId, production_order_id: orderId },
         select: { ...summary, ...completion },
@@ -206,7 +210,7 @@ export class MixingRecordsService {
 
   async complete(orderId: number, recordId: number, actorId: number) {
     await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockOrder(tx, orderId);
+      const order = await lockWritableProductionOrder(tx, orderId);
       const record = await tx.productionOrderMixingRecords.findUnique({
         where: { id: recordId, production_order_id: orderId },
         select: completion,
@@ -249,6 +253,7 @@ export class MixingRecordsService {
   ) {
     if (!files.length)
       throw new BadRequestException('Hãy chọn ít nhất một ảnh.');
+    await checkWritableProductionOrder(this.prisma, orderId);
     const scope = {
       id: stepId,
       stage: { record_id: recordId, record: { production_order_id: orderId } },
@@ -265,7 +270,7 @@ export class MixingRecordsService {
     await this.requireOpenStep(this.prisma, scope);
     const persist = (keys: string[]) =>
       this.prisma.$transaction(async (tx) => {
-        await this.lockOrder(tx, orderId);
+        await lockWritableProductionOrder(tx, orderId);
         const previous = await tx.productionOrderMixingStepPhotos.findMany({
           where,
           select: photoSummary,
@@ -346,16 +351,6 @@ export class MixingRecordsService {
     });
     if (!photo) throw new NotFoundException('Không tìm thấy ảnh pha chế.');
     return this.storage.read(photo.storage_key, thumbnail);
-  }
-
-  private async lockOrder(tx: Prisma.TransactionClient, orderId: number) {
-    const [order] = await tx.$queryRaw<
-      { item_id: number; batch_number: string }[]
-    >`
-      SELECT item_id, batch_number FROM production_orders WHERE id = ${orderId} FOR UPDATE
-    `;
-    if (!order) throw new NotFoundException('Lệnh sản xuất không còn tồn tại.');
-    return order;
   }
 
   private async userName(tx: Prisma.TransactionClient, actorId: number) {
