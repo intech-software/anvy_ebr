@@ -2,9 +2,9 @@ import { ChevronLeft, ChevronRight, Download, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { hygieneChecksPath, hygieneChecksSchema, hygieneIdSchema } from "@/lib/hygiene-checks";
-import { equipmentParametersPath, equipmentParametersSchema } from "@/lib/equipment-parameters";
+import { equipmentIdSchema, equipmentParametersPath, equipmentParametersSchema } from "@/lib/equipment-parameters";
 import { orderActionClass } from "./production-orders/order-action";
-import { EquipmentParametersDialog, InlineEquipmentParameters } from "./production-orders/equipment-parameters";
+import { EquipmentParameterDetail, EquipmentParametersDialog, InlineEquipmentParameters } from "./production-orders/equipment-parameters";
 import { appearanceChecksPath, appearanceChecksSchema, appearanceIdSchema } from "@/lib/appearance-checks";
 import { AppearanceCheckDetail, AppearanceCheckDialog, InlineAppearanceChecks } from "./production-orders/appearance-checks";
 import { mixingRecordId, mixingRecordSchema, mixingRecordsListSchema, mixingRecordsPath } from "@/lib/mixing-records";
@@ -53,9 +53,9 @@ function ProductLink({ item }: { item: ProductionOrder["item"] }) {
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string | string[]; q?: string | string[]; order?: string | string[]; view?: string | string[]; hygieneCheck?: string | string[]; appearanceCheck?: string | string[]; mixingRecord?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; q?: string | string[]; order?: string | string[]; view?: string | string[]; hygieneCheck?: string | string[]; equipmentParameter?: string | string[]; appearanceCheck?: string | string[]; mixingRecord?: string | string[] }>;
 }) {
-  const { page: requestedPage, q, order: requestedOrder, view, hygieneCheck: requestedCheck, appearanceCheck: requestedAppearance, mixingRecord: requestedRecord } = await searchParams;
+  const { page: requestedPage, q, order: requestedOrder, view, hygieneCheck: requestedCheck, appearanceCheck: requestedAppearance, equipmentParameter: requestedEquipment, mixingRecord: requestedRecord } = await searchParams;
   const keyword = menuKeyword(q);
   const rawPage = typeof requestedPage === "string" ? Number(requestedPage) : 1;
   const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 42_949_672 ? rawPage : 1;
@@ -71,17 +71,19 @@ export default async function Home({
   const viewingHygieneCheck = hygieneCheckId !== undefined && selectedId !== undefined && !view;
   const appearanceCheckId = typeof requestedAppearance === "string" ? appearanceIdSchema.safeParse(Number(requestedAppearance)).data : undefined;
   const viewingAppearance = appearanceCheckId !== undefined && selectedId !== undefined && !view && !viewingHygieneCheck && !viewingMixing;
+  const equipmentId = typeof requestedEquipment === "string" ? equipmentIdSchema.safeParse(Number(requestedEquipment)).data : undefined;
+  const viewingEquipment = equipmentId !== undefined && selectedId !== undefined && !view && !viewingAppearance && !viewingHygieneCheck && !viewingMixing;
   const listQuery = new URLSearchParams({ page: String(page) });
   if (keyword) listQuery.set("q", keyword);
   const [response, detailResponse, products, materialsResponse, hygieneResponse, appearanceResponse, equipmentResponse, mixingResponse, materialAccessResponse] = await Promise.all([
     fetchProductionOrders(`?${listQuery}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating ? searchOrderProducts("", 1) : null,
-    selectedId === undefined || viewingHygieneCheck || viewingMixing || viewingAppearance ? null : fetchProductionOrders(`/${selectedId}/materials`),
-    selectedId === undefined || viewingMaterials || viewingMixing || viewingAppearance ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
-    selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingMixing ? null : fetchProductionOrders(appearanceChecksPath(selectedId)),
+    selectedId === undefined || viewingHygieneCheck || viewingMixing || viewingAppearance || viewingEquipment ? null : fetchProductionOrders(`/${selectedId}/materials`),
+    selectedId === undefined || viewingMaterials || viewingMixing || viewingAppearance || viewingEquipment ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
+    selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingMixing || viewingEquipment ? null : fetchProductionOrders(appearanceChecksPath(selectedId)),
     selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingMixing || viewingAppearance ? null : fetchProductionOrders(equipmentParametersPath(selectedId)),
-    selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingAppearance ? null
+    selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingAppearance || viewingEquipment ? null
       : fetchProductionOrders(recordId === undefined ? mixingRecordsPath(selectedId) : `${mixingRecordsPath(selectedId)}/${recordId}`),
     fetchProductionOrders("/material-permissions"),
   ]);
@@ -170,6 +172,14 @@ export default async function Home({
             <HygieneCheckDetail key={hygieneCheckId} orderId={selected.id} check={selectedCheck} closeHref={detailHref} readOnly={selected.completed_at !== null} />
           ) : selected && viewingAppearance ? (
             <AppearanceCheckDetail key={appearanceCheckId} orderId={selected.id} orderCode={selected.order_code} check={selectedAppearance} closeHref={detailHref} readOnly={selected.completed_at !== null} />
+          ) : selected && viewingEquipment ? (
+            <EquipmentParameterDetail
+              orderId={selected.id}
+              orderCode={selected.order_code}
+              batchNumber={selected.batch_number}
+              record={equipmentParameters?.find(record => record.id === equipmentId)}
+              closeHref={detailHref}
+            />
           ) : selected && viewingMixing ? (
             recordId === undefined ? <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} closeHref={detailHref} />
               : <MixingRecordDetail order={selected} record={mixingRecordSchema.safeParse(mixingPayload).data}
@@ -218,7 +228,7 @@ export default async function Home({
                   <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} />
                   <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
                   <InlineAppearanceChecks checks={appearanceChecks} orderHref={detailHref} />
-                  <InlineEquipmentParameters orderId={selected.id} records={equipmentParameters} />
+                  <InlineEquipmentParameters orderId={selected.id} records={equipmentParameters} orderHref={detailHref} />
                 </>
               ) : (
                 <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
