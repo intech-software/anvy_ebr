@@ -13,6 +13,12 @@ import {
 } from './production-order-lock';
 import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
+const checkNames: Record<AppearanceKind, string> = {
+  TABLET: 'Hình thức viên nén',
+  BLISTER: 'Hình thức vỉ',
+  FILM_COATED_TABLET: 'Cảm quan viên bao phim',
+};
+
 const unitKeys = [
   'unit_1_result',
   'unit_2_result',
@@ -113,6 +119,16 @@ export class AppearanceChecksService {
 
           const kind =
             previous?.kind ?? ('kind' in input ? input.kind : undefined);
+          if (!kind) throw new BadRequestException('Thiếu loại kiểm tra.');
+          if (
+            kind === 'FILM_COATED_TABLET' &&
+            ('status' in input ||
+              unitKeys.some((key) => !(input[key] ?? previous?.[key])))
+          ) {
+            throw new BadRequestException(
+              'Vui lòng đánh giá đủ 10 viên bao phim.',
+            );
+          }
           if (
             kind === 'BLISTER' &&
             !('status' in input) &&
@@ -188,8 +204,7 @@ export class AppearanceChecksService {
             actorId,
             entityType: 'production_order_appearance_checks',
             entityId: id,
-            entityName:
-              kind === 'BLISTER' ? 'Hình thức vỉ' : 'Hình thức viên nén',
+            entityName: checkNames[kind],
             action: previous ? 'UPDATE' : 'CREATE',
             oldValues: previous
               ? {

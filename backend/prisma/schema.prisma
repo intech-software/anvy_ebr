@@ -52,6 +52,7 @@ model Users {
   weighingPhotos ProductionOrderWeighingPhotos[]
   hygieneChecks ProductionOrderHygieneChecks[]
   appearanceChecks ProductionOrderAppearanceChecks[]
+  equipmentParameters ProductionOrderEquipmentParameters[]
 
   @@index([department], map: "users_department_fkey")
   @@map("users")
@@ -147,6 +148,7 @@ model ProductionOrders {
   materials       ProductionOrderMaterials[]
   hygieneChecks   ProductionOrderHygieneChecks[]
   appearanceChecks   ProductionOrderAppearanceChecks[]
+  equipmentParameters ProductionOrderEquipmentParameters[]
   mixingRecords   ProductionOrderMixingRecords[]
 
   @@index([item_id])
@@ -378,6 +380,7 @@ model UserAppSessions {
 enum AppearanceKind {
   TABLET
   BLISTER
+  FILM_COATED_TABLET
 }
 
 enum AppearanceStatus {
@@ -425,4 +428,39 @@ model ProductionOrderAppearanceCheckPhotos {
 
   @@index([appearance_check_id, upload_id], map: "appearance_check_photos_check_upload_idx")
   @@map("production_order_appearance_check_photos")
+}
+
+enum EquipmentType {
+  TABLET_PRESS
+  BLISTER_PACKER
+  FILM_COATER
+}
+
+model ProductionOrderEquipmentParameters {
+  id                  Int @id @default(autoincrement())
+  production_order_id Int
+  submission_id       String @db.Char(36)
+  equipment_type      EquipmentType
+  parameters          String? @db.Text
+  created_by_id       Int?
+  created_by_name     String @db.VarChar(191)
+  created_at          DateTime @default(now())
+  productionOrder     ProductionOrders @relation(fields: [production_order_id], references: [id], onDelete: Cascade, map: "equipment_parameters_order_fkey")
+  createdBy           Users? @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+  photos              ProductionOrderEquipmentParameterPhotos[]
+
+  @@unique([production_order_id, submission_id], map: "equipment_parameters_submission_key")
+  @@index([production_order_id, created_at, id], map: "equipment_parameters_order_time_idx")
+  @@index([created_by_id], map: "equipment_parameters_creator_idx")
+  @@map("production_order_equipment_parameters")
+}
+
+model ProductionOrderEquipmentParameterPhotos {
+  id                     Int @id @default(autoincrement())
+  equipment_parameter_id Int
+  storage_key            String @db.VarChar(191)
+  equipmentParameter     ProductionOrderEquipmentParameters @relation(fields: [equipment_parameter_id], references: [id], onDelete: Cascade, map: "equipment_photos_parameter_fkey")
+
+  @@index([equipment_parameter_id], map: "equipment_photos_parameter_idx")
+  @@map("production_order_equipment_parameter_photos")
 }

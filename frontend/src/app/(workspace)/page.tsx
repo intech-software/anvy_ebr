@@ -2,6 +2,8 @@ import { ChevronLeft, ChevronRight, Download, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { hygieneChecksPath, hygieneChecksSchema, hygieneIdSchema } from "@/lib/hygiene-checks";
+import { equipmentParametersPath, equipmentParametersSchema } from "@/lib/equipment-parameters";
+import { EquipmentParametersDialog, InlineEquipmentParameters } from "./production-orders/equipment-parameters";
 import { appearanceChecksPath, appearanceChecksSchema, appearanceIdSchema } from "@/lib/appearance-checks";
 import { AppearanceCheckDetail, AppearanceCheckDialog, InlineAppearanceChecks } from "./production-orders/appearance-checks";
 import { mixingRecordId, mixingRecordSchema, mixingRecordsListSchema, mixingRecordsPath } from "@/lib/mixing-records";
@@ -70,13 +72,14 @@ export default async function Home({
   const viewingAppearance = appearanceCheckId !== undefined && selectedId !== undefined && !view && !viewingHygieneCheck && !viewingMixing;
   const listQuery = new URLSearchParams({ page: String(page) });
   if (keyword) listQuery.set("q", keyword);
-  const [response, detailResponse, products, materialsResponse, hygieneResponse, appearanceResponse, mixingResponse, materialAccessResponse] = await Promise.all([
+  const [response, detailResponse, products, materialsResponse, hygieneResponse, appearanceResponse, equipmentResponse, mixingResponse, materialAccessResponse] = await Promise.all([
     fetchProductionOrders(`?${listQuery}`),
     selectedId === undefined ? null : fetchProductionOrders(`/${selectedId}`),
     creating ? searchOrderProducts("", 1) : null,
     selectedId === undefined || viewingHygieneCheck || viewingMixing || viewingAppearance ? null : fetchProductionOrders(`/${selectedId}/materials`),
     selectedId === undefined || viewingMaterials || viewingMixing || viewingAppearance ? null : fetchProductionOrders(hygieneChecksPath(selectedId)),
     selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingMixing ? null : fetchProductionOrders(appearanceChecksPath(selectedId)),
+    selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingMixing || viewingAppearance ? null : fetchProductionOrders(equipmentParametersPath(selectedId)),
     selectedId === undefined || viewingMaterials || viewingHygieneCheck || viewingAppearance ? null
       : fetchProductionOrders(recordId === undefined ? mixingRecordsPath(selectedId) : `${mixingRecordsPath(selectedId)}/${recordId}`),
     fetchProductionOrders("/material-permissions"),
@@ -88,6 +91,7 @@ export default async function Home({
   const materialAccess = materialPermissionsSchema.safeParse(materialAccessResponse?.ok ? await materialAccessResponse.json().catch(() => null) : null).data;
   const hygieneChecks = hygieneChecksSchema.safeParse(hygieneResponse?.ok ? await hygieneResponse.json().catch(() => null) : null).data;
   const appearanceChecks = appearanceChecksSchema.safeParse(appearanceResponse?.ok ? await appearanceResponse.json().catch(() => null) : null).data;
+  const equipmentParameters = equipmentParametersSchema.safeParse(equipmentResponse?.ok ? await equipmentResponse.json().catch(() => null) : null).data;
   const mixingPayload: unknown = mixingResponse?.ok ? await mixingResponse.json().catch(() => null) : null;
   const mixingList = recordId === undefined ? mixingRecordsListSchema.safeParse(mixingPayload).data : undefined;
   const href = (targetPage: number, id?: number, view?: Parameters<typeof productionOrdersHref>[2]) =>
@@ -213,6 +217,7 @@ export default async function Home({
                   <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} />
                   <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
                   <InlineAppearanceChecks checks={appearanceChecks} orderHref={detailHref} />
+                  <InlineEquipmentParameters orderId={selected.id} records={equipmentParameters} />
                 </>
               ) : (
                 <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
@@ -308,7 +313,11 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
         </Link>
         {!order.completed_at && <HygieneCheckDialog orderId={order.id} />}
         {!order.completed_at && <>
+          <EquipmentParametersDialog key={`press-${order.id}`} orderId={order.id} equipmentType="TABLET_PRESS" />
+          <EquipmentParametersDialog key={`coater-${order.id}`} orderId={order.id} equipmentType="FILM_COATER" />
+          <EquipmentParametersDialog key={`blister-${order.id}`} orderId={order.id} equipmentType="BLISTER_PACKER" />
           <AppearanceCheckDialog orderId={order.id} kind="TABLET" />
+          <AppearanceCheckDialog orderId={order.id} kind="FILM_COATED_TABLET" />
           <AppearanceCheckDialog orderId={order.id} kind="BLISTER" />
         </>}
         <Link href={mixingHref} className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">

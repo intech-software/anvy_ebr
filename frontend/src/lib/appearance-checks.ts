@@ -13,8 +13,14 @@ const blisterRequirement = [
 ].join("\n");
 
 export const appearanceKinds = {
-  TABLET: { name: "viên nén", unit: "Viên", requirement: tabletRequirement },
-  BLISTER: { name: "vỉ", unit: "Vỉ", requirement: blisterRequirement },
+  TABLET: { label: "Viên nén", subject: "hình thức viên nén", unit: "Viên", requirement: tabletRequirement },
+  FILM_COATED_TABLET: {
+    label: "Viên bao phim",
+    subject: "cảm quan viên bao phim",
+    unit: "Viên",
+    requirement: "Đánh giá cảm quan 10 viên bao phim theo tiêu chuẩn của sản phẩm.",
+  },
+  BLISTER: { label: "Vỉ", subject: "hình thức vỉ", unit: "Vỉ", requirement: blisterRequirement },
 } as const;
 export type AppearanceKind = keyof typeof appearanceKinds;
 
@@ -37,7 +43,7 @@ const appearanceResult = z.enum(["PASS", "FAIL"]).nullable();
 
 export const appearanceCheckSchema = z.object({
   id: z.int32().positive(),
-  kind: z.enum(["TABLET", "BLISTER"]),
+  kind: z.enum(["TABLET", "BLISTER", "FILM_COATED_TABLET"]),
   requirement: z.string().nullish(),
   status: appearanceResult,
   unit_1_result: appearanceResult,
@@ -62,7 +68,7 @@ export const appearanceChecksSchema = z.array(appearanceCheckSchema);
 export function appearanceUnits(kind: AppearanceKind, check?: AppearanceCheck) {
   return appearanceUnitKeys
     .map((key, index) => ({ key, number: index + 1 }))
-    .filter(({ key, number }) => kind === "TABLET" || number <= 4 || check?.[key] != null);
+    .filter(({ key, number }) => kind !== "BLISTER" || number <= 4 || check?.[key] != null);
 }
 
 export function appearanceChecksPath(orderId: number) {

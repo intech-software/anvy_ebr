@@ -52,7 +52,7 @@ export class ProductionPhotoStorageService {
 
   async save<T>(
     orderId: number,
-    category: 'weighing' | 'hygiene' | 'appearance' | 'mixing',
+    category: 'weighing' | 'hygiene' | 'appearance' | 'equipment' | 'mixing',
     files: Express.Multer.File[],
     persist: (keys: string[]) => Promise<{ result: T; usedUploads: boolean }>,
   ) {

@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { AppearanceKind } from '@prisma/client';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import { AppearanceChecksService } from './appearance-checks.service';
@@ -42,7 +43,7 @@ const unitSchema = z.strictObject({
   unit_10_result: resultSchema.optional(),
 });
 const createSchema = unitSchema.extend({
-  kind: z.enum(['TABLET', 'BLISTER']),
+  kind: z.enum(AppearanceKind),
   requirement: z.string().trim().min(1).max(500),
 });
 const fieldsSchema = z.union([

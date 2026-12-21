@@ -20,36 +20,17 @@ const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-
 export const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 type DraftPhoto = { file: File; url: string };
 
-type CheckProps = { orderId: number } & (
-  | { appearance?: undefined; check?: HygieneCheck }
-  | { appearance: AppearanceKind; check?: AppearanceCheck }
-);
-
-export function ProductionCheckForm({ orderId, check, appearance, onSaved }: CheckProps & { onSaved: () => void }) {
-  const subject = appearance ? `hình thức ${appearanceKinds[appearance].name}` : "vệ sinh";
-  const schema = appearance ? appearanceCheckSchema : hygieneCheckSchema;
-  const path = appearance ? appearanceChecksPath(orderId) : hygieneChecksPath(orderId);
-  const router = useRouter();
-  const objectInputId = useId();
-  const [objectName, setObjectName] = useState(appearance ? "" : check?.object_name ?? "");
-  const [objectError, setObjectError] = useState("");
+export function ProductionPhotoPicker({ label, onChange, uploadLabel = "Chọn ảnh" }: {
+  label: string;
+  onChange: (files: File[]) => void;
+  uploadLabel?: string;
+}) {
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
-  const [pending, startTransition] = useTransition();
   const queue = useRef<DraftPhoto[]>([]);
-  const uploadId = useRef<string | null>(null);
   const captureInput = useRef<HTMLInputElement>(null);
   const filesInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => { queue.current.forEach(({ url }) => URL.revokeObjectURL(url)); }, []);
-
-  const scanObject = useCallback((decodedText: string) => {
-    const result = readHygieneObjectQr(decodedText);
-    setObjectError(result.error ?? "");
-    if (result.name !== undefined) {
-      uploadId.current = null;
-      setObjectName(result.name);
-    }
-  }, []);
 
   function choosePhotos(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.currentTarget.files ?? []);
@@ -61,16 +42,69 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
       return;
     }
     queue.current = [...queue.current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))];
-    uploadId.current = null;
     setPhotos(queue.current);
+    onChange(queue.current.map(({ file }) => file));
   }
 
   function removePhoto(url: string) {
     URL.revokeObjectURL(url);
     queue.current = queue.current.filter((photo) => photo.url !== url);
-    uploadId.current = null;
     setPhotos(queue.current);
+    onChange(queue.current.map(({ file }) => file));
   }
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">{label}</p>
+      <input ref={captureInput} type="file" accept={weighingPhotoFormats} capture="environment" onChange={choosePhotos} hidden />
+      <input ref={filesInput} type="file" accept={weighingPhotoFormats} multiple onChange={choosePhotos} hidden />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" onClick={() => captureInput.current?.click()} className={outline}><Camera aria-hidden="true" /> Chụp ảnh</Button>
+        <Button type="button" onClick={() => filesInput.current?.click()} className={outline}><ImagePlus aria-hidden="true" /> {uploadLabel}</Button>
+      </div>
+      {photos.length > 0 && (
+        <ul aria-label="Ảnh chờ lưu" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          {photos.map(({ url, file }, index) => (
+            <li key={url} className="relative">
+              <ImagePreview src={url} title={`Ảnh chờ lưu ${index + 1}`} filename={file.name}>
+                <button type="button" aria-label={`Xem ảnh chờ lưu ${index + 1}`} className="w-full cursor-zoom-in rounded-md">
+                  <Image unoptimized src={url} alt="" width={96} height={72} className="aspect-[4/3] w-full rounded-md bg-gray-50 object-contain" />
+                </button>
+              </ImagePreview>
+              <Button type="button" onClick={() => removePhoto(url)} aria-label={`Bỏ ảnh ${index + 1}`} className="absolute top-1 right-1 size-6 p-0 has-[>svg]:px-0"><X aria-hidden="true" className="size-3.5" /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type CheckProps = { orderId: number } & (
+  | { appearance?: undefined; check?: HygieneCheck }
+  | { appearance: AppearanceKind; check?: AppearanceCheck }
+);
+
+export function ProductionCheckForm({ orderId, check, appearance, onSaved }: CheckProps & { onSaved: () => void }) {
+  const subject = appearance ? appearanceKinds[appearance].subject : "vệ sinh";
+  const schema = appearance ? appearanceCheckSchema : hygieneCheckSchema;
+  const path = appearance ? appearanceChecksPath(orderId) : hygieneChecksPath(orderId);
+  const router = useRouter();
+  const objectInputId = useId();
+  const [objectName, setObjectName] = useState(appearance ? "" : check?.object_name ?? "");
+  const [objectError, setObjectError] = useState("");
+  const [pending, startTransition] = useTransition();
+  const uploadId = useRef<string | null>(null);
+  const files = useRef<File[]>([]);
+
+  const scanObject = useCallback((decodedText: string) => {
+    const result = readHygieneObjectQr(decodedText);
+    setObjectError(result.error ?? "");
+    if (result.name !== undefined) {
+      uploadId.current = null;
+      setObjectName(result.name);
+    }
+  }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,7 +116,7 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
       data.set("kind", appearance);
       data.set("requirement", appearanceKinds[appearance].requirement);
     }
-    queue.current.forEach(({ file }) => data.append("photos", file));
+    files.current.forEach((file) => data.append("photos", file));
     startTransition(async () => {
       try {
         const response = await fetch(`/api/production-orders${path}${check ? `/${check.id}` : ""}`, { method: check ? "PATCH" : "POST", body: data });
@@ -139,10 +173,15 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
             </div>
           )}
           {(appearance && !check?.status
-            ? appearanceUnits(appearance, check).map(({ key, number }) => ({
-                name: key, label: `${appearanceKinds[appearance].unit} ${number}${number === 1 ? " *" : ""}`,
-                selected: check?.[key], required: number === 1,
-              }))
+            ? appearanceUnits(appearance, check).map(({ key, number }) => {
+                const required = number === 1 || appearance === "FILM_COATED_TABLET";
+                return {
+                  name: key,
+                  label: `${appearanceKinds[appearance].unit} ${number}${required ? " *" : ""}`,
+                  selected: check?.[key],
+                  required,
+                };
+              })
             : [{ name: "status", label: appearance ? "Kết quả chung" : "Trạng thái vệ sinh", selected: check?.status, required: true }]
           ).map(({ name, label, selected, required }) => (
             <fieldset key={name} className="space-y-2">
@@ -160,29 +199,10 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
               </div>
             </fieldset>
           ))}
-          <div className="space-y-2">
-            <p className="text-sm font-medium">{appearance ? "Ảnh kiểm tra hình thức" : "Hình ảnh"} (tùy chọn)</p>
-            <input ref={captureInput} type="file" accept={weighingPhotoFormats} capture="environment" onChange={choosePhotos} hidden />
-            <input ref={filesInput} type="file" accept={weighingPhotoFormats} multiple onChange={choosePhotos} hidden />
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" onClick={() => captureInput.current?.click()} className={outline}><Camera aria-hidden="true" /> Chụp ảnh</Button>
-              <Button type="button" onClick={() => filesInput.current?.click()} className={outline}><ImagePlus aria-hidden="true" /> Chọn ảnh</Button>
-            </div>
-            {photos.length > 0 && (
-              <ul aria-label="Ảnh chờ lưu" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {photos.map(({ url, file }, index) => (
-                  <li key={url} className="relative">
-                    <ImagePreview src={url} title={`Ảnh chờ lưu ${index + 1}`} filename={file.name}>
-                      <button type="button" aria-label={`Xem ảnh chờ lưu ${index + 1}`} className="w-full cursor-zoom-in rounded-md">
-                        <Image unoptimized src={url} alt="" width={96} height={72} className="aspect-[4/3] w-full rounded-md bg-gray-50 object-contain" />
-                      </button>
-                    </ImagePreview>
-                    <Button type="button" onClick={() => removePhoto(url)} aria-label={`Bỏ ảnh ${index + 1}`} className="absolute top-1 right-1 size-6 p-0 has-[>svg]:px-0"><X aria-hidden="true" className="size-3.5" /></Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <ProductionPhotoPicker
+            label={appearance ? `Ảnh kiểm tra ${subject} (tùy chọn)` : "Hình ảnh (tùy chọn)"}
+            onChange={selected => { files.current = selected; uploadId.current = null; }}
+          />
           {check && (
             <dl className="space-y-1 rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700">
               <div className="flex flex-wrap gap-x-2"><dt className="font-medium">Người kiểm tra</dt><dd className="wrap-anywhere">{check.checker_name}</dd></div>
@@ -208,7 +228,7 @@ export function CheckPhotos({ orderId, check, compact = false }: { orderId: numb
     <div className={compact ? "flex max-w-36 gap-1.5 overflow-auto pb-1" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
       {check.photos.map(({ id }, index) => {
         const src = `/api/production-orders${path}/${check.id}/photos/${id}`;
-        const title = hygiene ? `Ảnh vệ sinh ${index + 1} · ${check.object_name}` : `Ảnh kiểm tra hình thức ${appearanceKinds[check.kind].name} ${index + 1}`;
+        const title = hygiene ? `Ảnh vệ sinh ${index + 1} · ${check.object_name}` : `Ảnh kiểm tra ${appearanceKinds[check.kind].subject} ${index + 1}`;
         return (
           <ImagePreview key={id} src={src} title={title} filename={`anh-${hygiene ? "ve-sinh" : "hinh-thuc"}-${id}`}>
             <button type="button" aria-label={`Xem ${title}`} className={`cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-blue-600 ${compact ? "size-9 shrink-0" : "w-full"}`}>

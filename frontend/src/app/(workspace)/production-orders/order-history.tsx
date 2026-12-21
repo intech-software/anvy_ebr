@@ -7,7 +7,8 @@ import { SWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { appearanceStatuses, appearanceUnitKeys } from "@/lib/appearance-checks";
+import { appearanceKinds, type AppearanceKind, appearanceStatuses, appearanceUnitKeys } from "@/lib/appearance-checks";
+import { equipmentNames } from "@/lib/equipment-parameters";
 import { hygieneStatuses, hygieneTypes } from "@/lib/hygiene-checks";
 import type { ProductionOrder } from "@/lib/production-orders";
 
@@ -17,6 +18,7 @@ const entities = {
   production_order_materials: "Phiếu cân",
   production_order_mixing_records: "Phiếu pha chế",
   production_order_hygiene_checks: "Kiểm tra vệ sinh",
+  production_order_equipment_parameters: "Thông số thiết bị",
   production_order_appearance_checks: "Kiểm tra hình thức",
 } as const;
 const fieldsByEntity = {
@@ -32,6 +34,7 @@ const fieldsByEntity = {
     template_version: "Phiên bản biểu mẫu", description: "Mô tả", completed_by_name: "Người ký",
     completed_at: "Thời điểm hoàn thành", photo_count: "Số ảnh",
   },
+  production_order_equipment_parameters: { equipment_type: "Thiết bị", parameters: "Thông số thiết bị", photo_count: "Số ảnh" },
   production_order_appearance_checks: {
     kind: "Loại", requirement: "Yêu cầu", status: "Kết quả chung", photo_count: "Số ảnh",
     ...Object.fromEntries(appearanceUnitKeys.map((key, index) => [key, `Viên ${index + 1}`])),
@@ -69,7 +72,8 @@ function formatValue(value: unknown, field: string, item: ProductionOrder["item"
   if (value === null || value === "") return "—";
   if (field === "item_id") return value === item.id ? item.item_code : `#${value}`;
   if (typeof value === "string") {
-    if (field === "kind") return value === "BLISTER" ? "Vỉ" : "Viên nén";
+    if (field === "equipment_type" && Object.hasOwn(equipmentNames, value)) return equipmentNames[value as keyof typeof equipmentNames];
+    if (field === "kind" && Object.hasOwn(appearanceKinds, value)) return appearanceKinds[value as AppearanceKind].label;
     if (field === "cleaning_type" && Object.hasOwn(hygieneTypes, value)) return hygieneTypes[value as keyof typeof hygieneTypes];
     if (field === "status" && Object.hasOwn(hygieneStatuses, value)) return hygieneStatuses[value as keyof typeof hygieneStatuses];
     if ((field === "status" || appearanceUnitKeys.some(key => key === field)) && Object.hasOwn(appearanceStatuses, value)) return appearanceStatuses[value as keyof typeof appearanceStatuses];

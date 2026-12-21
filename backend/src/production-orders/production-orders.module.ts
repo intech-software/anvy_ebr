@@ -3,8 +3,10 @@ import { AccessControlModule } from '../access-control/access-control.module';
 import { AuthModule } from '../auth/auth.module';
 import { HygieneChecksController } from './hygiene-checks.controller';
 import { AppearanceChecksController } from './appearance-checks.controller';
+import { EquipmentParametersController } from './equipment-parameters.controller';
 import { HygieneChecksService } from './hygiene-checks.service';
 import { AppearanceChecksService } from './appearance-checks.service';
+import { EquipmentParametersService } from './equipment-parameters.service';
 import { MixingRecordsController } from './mixing-records.controller';
 import { MixingRecordsService } from './mixing-records.service';
 import { ProductionPhotoUploadGuard } from './production-photo-upload';
@@ -23,6 +25,7 @@ import { WeighingReportService } from './weighing-report.service';
     WeighingPhotosController,
     HygieneChecksController,
     AppearanceChecksController,
+    EquipmentParametersController,
     MixingRecordsController,
   ],
   providers: [
@@ -34,6 +37,7 @@ import { WeighingReportService } from './weighing-report.service';
     ProductionPhotoStorageService,
     HygieneChecksService,
     AppearanceChecksService,
+    EquipmentParametersService,
     MixingRecordsService,
   ],
 })

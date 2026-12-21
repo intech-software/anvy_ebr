@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Grid2X2, Pill, SquarePen, X } from "lucide-react";
+import { Grid2X2, Pill, PillBottle, SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,20 +11,20 @@ import { CheckPhotos, ProductionCheckForm, dateTime } from "./production-check-f
 import { inlineTableClass } from "./inline-table";
 
 export function AppearanceCheckDialog({ orderId, kind, check }: { orderId: number; kind: AppearanceKind; check?: AppearanceCheck }) {
-  const Icon = kind === "BLISTER" ? Grid2X2 : Pill;
+  const Icon = { TABLET: Pill, BLISTER: Grid2X2, FILM_COATED_TABLET: PillBottle }[kind];
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
         {check ? (
-          <Button type="button" className="h-8 px-3 text-xs" aria-label={`Sửa kiểm tra hình thức ${appearanceKinds[kind].name} #${check.id}`}>
+          <Button type="button" className="h-8 px-3 text-xs" aria-label={`Sửa kiểm tra ${appearanceKinds[kind].subject} #${check.id}`}>
             <SquarePen aria-hidden="true" className="size-3.5" />
             Sửa
           </Button>
         ) : (
           <button type="button" className="inline-flex max-w-44 flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
             <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Icon aria-hidden="true" className="size-5" /></span>
-            Kiểm tra hình thức {appearanceKinds[kind].name}
+            Kiểm tra {appearanceKinds[kind].subject}
           </button>
         )}
       </Dialog.Trigger>
@@ -57,7 +57,7 @@ export function AppearanceCheckDetail({ orderId, orderCode, check, closeHref, re
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3">
         <div>
           <h2 id="appearance-check-detail-title" className="text-lg font-semibold text-gray-900">
-            {check ? `Kiểm tra hình thức #${check.id}` : "Kiểm tra hình thức"}
+            {check ? `Kiểm tra ${appearanceKinds[check.kind].subject} #${check.id}` : "Kiểm tra hình thức"}
           </h2>
           {check && <time className="mt-1 block text-gray-500" dateTime={check.created_at}>{dateTime.format(new Date(check.created_at))}</time>}
         </div>
@@ -71,7 +71,7 @@ export function AppearanceCheckDetail({ orderId, orderCode, check, closeHref, re
       {check && kind ? (
         <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-4 pt-4 md:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] [&_dd]:wrap-anywhere [&_dt]:font-semibold [&_dt]:text-gray-600">
           <dt>Mã lệnh sản xuất</dt><dd>{orderCode || `#${orderId}`}</dd>
-          <dt>Dạng bào chế</dt><dd>{check.kind === "BLISTER" ? "Vỉ" : "Viên nén"}</dd>
+          <dt>Dạng bào chế</dt><dd>{appearanceKinds[check.kind].label}</dd>
           <dt>Yêu cầu</dt>
           <dd className="whitespace-pre-wrap">{check.requirement ?? "—"}</dd>
           {check.status ? (
@@ -141,7 +141,7 @@ export function InlineAppearanceChecks({ checks, orderHref }: { checks?: Appeara
                         <time dateTime={check.created_at}>{dateTime.format(new Date(check.created_at))}</time>
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap">{check.kind === "BLISTER" ? "Vỉ" : "Viên nén"}</td>
+                    <td className="whitespace-nowrap">{appearanceKinds[check.kind].label}</td>
                     {showOverall && <td className="whitespace-nowrap text-center"><Result value={check.status} /></td>}
                     {units.map(key => (
                       <td key={key} className="whitespace-nowrap text-center"><Result value={check[key]} /></td>
