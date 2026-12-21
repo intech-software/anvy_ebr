@@ -85,6 +85,7 @@ export class AuditLogsService {
       // Imported material summaries also use this entity type, with the order ID as their entity ID.
       entities.push(
         { entity_type: 'production_order_materials', OR: reference },
+        { entity_type: { in: ['production_order_tablet_checks', 'production_order_appearance_checks'] }, OR: reference },
         {
           entity_type: 'production_order_hygiene_checks',
           OR: [...reference, { entity_id: { in: checks.map(({ id }) => String(id)) } }],

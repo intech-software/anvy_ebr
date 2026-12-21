@@ -7,6 +7,7 @@ import { SWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { appearanceStatuses, appearanceUnitKeys } from "@/lib/appearance-checks";
 import { hygieneStatuses, hygieneTypes } from "@/lib/hygiene-checks";
 import type { ProductionOrder } from "@/lib/production-orders";
 
@@ -16,6 +17,7 @@ const entities = {
   production_order_materials: "Phiếu cân",
   production_order_mixing_records: "Phiếu pha chế",
   production_order_hygiene_checks: "Kiểm tra vệ sinh",
+  production_order_appearance_checks: "Kiểm tra hình thức",
 } as const;
 const fieldsByEntity = {
   production_orders: {
@@ -30,6 +32,10 @@ const fieldsByEntity = {
     template_version: "Phiên bản biểu mẫu", description: "Mô tả", completed_by_name: "Người ký",
     completed_at: "Thời điểm hoàn thành", photo_count: "Số ảnh",
   },
+  production_order_appearance_checks: {
+    kind: "Loại", requirement: "Yêu cầu", status: "Kết quả chung", photo_count: "Số ảnh",
+    ...Object.fromEntries(appearanceUnitKeys.map((key, index) => [key, `Viên ${index + 1}`])),
+  },
   production_order_hygiene_checks: {
     object_name: "Tên đối tượng", cleaning_type: "Loại vệ sinh", status: "Trạng thái vệ sinh", photo_count: "Số ảnh",
   },
@@ -40,7 +46,7 @@ const historySchema = z.object({
     id: z.string(),
     actor_id: z.number(),
     actor_name: z.string().nullable(),
-    entity_type: z.enum(Object.keys(entities) as (keyof typeof entities)[]),
+    entity_type: z.preprocess(value => value === "production_order_tablet_checks" ? "production_order_appearance_checks" : value, z.enum(Object.keys(entities) as (keyof typeof entities)[])),
     entity_id: z.string(),
     entity_name: z.string().nullable(),
     action: z.enum(Object.keys(actions) as (keyof typeof actions)[]),
@@ -63,8 +69,10 @@ function formatValue(value: unknown, field: string, item: ProductionOrder["item"
   if (value === null || value === "") return "—";
   if (field === "item_id") return value === item.id ? item.item_code : `#${value}`;
   if (typeof value === "string") {
+    if (field === "kind") return value === "BLISTER" ? "Vỉ" : "Viên nén";
     if (field === "cleaning_type" && Object.hasOwn(hygieneTypes, value)) return hygieneTypes[value as keyof typeof hygieneTypes];
     if (field === "status" && Object.hasOwn(hygieneStatuses, value)) return hygieneStatuses[value as keyof typeof hygieneStatuses];
+    if ((field === "status" || appearanceUnitKeys.some(key => key === field)) && Object.hasOwn(appearanceStatuses, value)) return appearanceStatuses[value as keyof typeof appearanceStatuses];
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split("-").reverse().join("/");
     if (field === "completed_at") {
       const date = new Date(value);
@@ -77,6 +85,7 @@ function formatValue(value: unknown, field: string, item: ProductionOrder["item"
 }
 
 function HistoryChanges({ entry, item }: { entry: Entry; item: ProductionOrder["item"] }) {
+  const blister = entry.new_values?.kind === "BLISTER";
   const changes = Object.entries(fieldsByEntity[entry.entity_type]).filter(([field]) =>
     entry.old_values?.[field] !== entry.new_values?.[field],
   );
@@ -95,7 +104,7 @@ function HistoryChanges({ entry, item }: { entry: Entry; item: ProductionOrder["
           <tbody>
             {changes.map(([field, label]) => (
               <tr key={field} className="border-b border-gray-200 align-top">
-                <th scope="row" className="px-2 py-2 font-medium wrap-anywhere text-gray-700">{label}</th>
+                <th scope="row" className="px-2 py-2 font-medium wrap-anywhere text-gray-700">{blister ? label.replace(/^Viên /, "Vỉ ") : label}</th>
                 <td className="px-2 py-2 whitespace-pre-wrap wrap-anywhere text-gray-600">{formatValue(entry.old_values?.[field], field, item)}</td>
                 <td className="px-2 py-2 font-medium whitespace-pre-wrap wrap-anywhere text-blue-800">{formatValue(entry.new_values?.[field], field, item)}</td>
               </tr>

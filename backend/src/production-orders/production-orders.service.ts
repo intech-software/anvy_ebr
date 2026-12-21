@@ -713,6 +713,12 @@ export class ProductionOrdersService {
         },
         select: { storage_key: true },
       });
+      const appearance = await tx.productionOrderAppearanceCheckPhotos.findMany({
+        where: {
+          appearanceCheck: { production_order_id: id },
+        },
+        select: { storage_key: true },
+      });
       const mixing = await tx.productionOrderMixingStepPhotos.findMany({
         where: { step: { stage: { record: { production_order_id: id } } } },
         select: { storage_key: true },
@@ -726,7 +732,7 @@ export class ProductionOrdersService {
         action: 'DELETE',
         oldValues: auditValues(order),
       });
-      return [...weighing, ...hygiene, ...mixing].map(
+      return [...weighing, ...hygiene, ...appearance, ...mixing].map(
         ({ storage_key }) => storage_key,
       );
     });

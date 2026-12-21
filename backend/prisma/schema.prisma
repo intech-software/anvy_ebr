@@ -51,6 +51,7 @@ model Users {
   completedMixingRecords ProductionOrderMixingRecords[]
   weighingPhotos ProductionOrderWeighingPhotos[]
   hygieneChecks ProductionOrderHygieneChecks[]
+  appearanceChecks ProductionOrderAppearanceChecks[]
 
   @@index([department], map: "users_department_fkey")
   @@map("users")
@@ -145,6 +146,7 @@ model ProductionOrders {
   creator         Users?    @relation(fields: [creator_id], references: [id], onDelete: SetNull)
   materials       ProductionOrderMaterials[]
   hygieneChecks   ProductionOrderHygieneChecks[]
+  appearanceChecks   ProductionOrderAppearanceChecks[]
   mixingRecords   ProductionOrderMixingRecords[]
 
   @@index([item_id])
@@ -371,4 +373,56 @@ model UserAppSessions {
   @@index([ended_at, last_seen_at])
   @@index([connected_at, id])
   @@map("user_app_sessions")
+}
+
+enum AppearanceKind {
+  TABLET
+  BLISTER
+}
+
+enum AppearanceStatus {
+  PASS
+  FAIL
+}
+
+model ProductionOrderAppearanceChecks {
+  id                  Int                                @id @default(autoincrement())
+  production_order_id Int
+  submission_id       String                             @db.Char(36)
+  kind                AppearanceKind @default(TABLET)
+  status              AppearanceStatus?
+  unit_1_result       AppearanceStatus?
+  unit_2_result       AppearanceStatus?
+  unit_3_result       AppearanceStatus?
+  unit_4_result       AppearanceStatus?
+  unit_5_result       AppearanceStatus?
+  unit_6_result       AppearanceStatus?
+  unit_7_result       AppearanceStatus?
+  unit_8_result       AppearanceStatus?
+  unit_9_result       AppearanceStatus?
+  unit_10_result      AppearanceStatus?
+  requirement         String?                            @db.Text
+  checker_id          Int?
+  checker_name        String                             @db.VarChar(191)
+  created_at          DateTime                           @default(now())
+  updated_at          DateTime                           @default(now()) @updatedAt
+  productionOrder     ProductionOrders                   @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
+  checker             Users?                             @relation(fields: [checker_id], references: [id], onDelete: SetNull)
+  photos              ProductionOrderAppearanceCheckPhotos[]
+
+  @@unique([production_order_id, submission_id], map: "appearance_checks_order_submission_key")
+  @@index([production_order_id, created_at, id], map: "appearance_checks_order_created_at_idx")
+  @@index([checker_id], map: "appearance_checks_checker_idx")
+  @@map("production_order_appearance_checks")
+}
+
+model ProductionOrderAppearanceCheckPhotos {
+  id               Int                          @id @default(autoincrement())
+  appearance_check_id Int
+  upload_id        String                       @db.Char(36)
+  storage_key      String                       @db.VarChar(191)
+  appearanceCheck     ProductionOrderAppearanceChecks @relation(fields: [appearance_check_id], references: [id], onDelete: Cascade, map: "appearance_photos_check_fkey")
+
+  @@index([appearance_check_id, upload_id], map: "appearance_check_photos_check_upload_idx")
+  @@map("production_order_appearance_check_photos")
 }

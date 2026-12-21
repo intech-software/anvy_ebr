@@ -16,7 +16,8 @@ export async function writeAuditLog(
       | 'production_orders'
       | 'production_order_materials'
       | 'production_order_mixing_records'
-      | 'production_order_hygiene_checks';
+      | 'production_order_hygiene_checks'
+      | 'production_order_appearance_checks';
     entityId: number | string;
     entityName?: string | null;
     action: AuditAction;
