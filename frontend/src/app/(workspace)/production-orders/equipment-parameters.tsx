@@ -12,6 +12,7 @@ import { ImagePreview } from "@/components/image-preview";
 import { equipmentNames, equipmentParameterSchema, equipmentParametersPath, type EquipmentParameter } from "@/lib/equipment-parameters";
 import { uuid } from "@/lib/uuid";
 import { dateTime, ProductionPhotoPicker } from "./production-check-form";
+import { orderActionClass } from "./order-action";
 import { inlineTableClass } from "./inline-table";
 
 export function EquipmentParametersDialog({ orderId, equipmentType }: {
@@ -69,9 +70,9 @@ export function EquipmentParametersDialog({ orderId, equipmentType }: {
   return (
     <Dialog.Root open={open} onOpenChange={toggle}>
       <Dialog.Trigger asChild>
-        <button type="button" className="inline-flex max-w-44 flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+        <button type="button" className={orderActionClass}>
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Gauge aria-hidden="true" className="size-5" /></span>
-          {title}
+          Thông số {subject}
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>

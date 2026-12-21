@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DetailLayout } from "@/components/detail-layout";
 import { hygieneChecksPath, hygieneChecksSchema, hygieneIdSchema } from "@/lib/hygiene-checks";
 import { equipmentParametersPath, equipmentParametersSchema } from "@/lib/equipment-parameters";
+import { orderActionClass } from "./production-orders/order-action";
 import { EquipmentParametersDialog, InlineEquipmentParameters } from "./production-orders/equipment-parameters";
 import { appearanceChecksPath, appearanceChecksSchema, appearanceIdSchema } from "@/lib/appearance-checks";
 import { AppearanceCheckDetail, AppearanceCheckDialog, InlineAppearanceChecks } from "./production-orders/appearance-checks";
@@ -300,32 +301,32 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
     ["Người tạo", order.creator_name],
   ] as const;
   return (
-    <article className="mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
+    <article className="@container mx-auto mt-4 w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 shadow-md">
       <h2 className="border-b border-gray-300 pb-3 text-center text-xl leading-tight font-bold wrap-anywhere text-blue-600 sm:text-2xl">
         {order.item.item_name} - {order.batch_number}
       </h2>
-      <div className="flex flex-wrap items-start gap-2 py-3">
-        <Link href={materialsHref} className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+      <div role="group" aria-label="Thao tác lệnh sản xuất" className="grid grid-cols-3 items-start gap-x-1 gap-y-2 py-3 @min-[18rem]:grid-cols-4 @min-[38rem]:grid-cols-6 @min-[38rem]:gap-2">
+        <Link href={materialsHref} className={orderActionClass}>
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white">
             <FileText aria-hidden="true" className="size-5" />
           </span>
           {order.completed_at ? "Xem phiếu cân" : "Chụp ảnh cân"}
         </Link>
         {!order.completed_at && <HygieneCheckDialog orderId={order.id} />}
-        {!order.completed_at && <>
-          <EquipmentParametersDialog key={`press-${order.id}`} orderId={order.id} equipmentType="TABLET_PRESS" />
-          <EquipmentParametersDialog key={`coater-${order.id}`} orderId={order.id} equipmentType="FILM_COATER" />
-          <EquipmentParametersDialog key={`blister-${order.id}`} orderId={order.id} equipmentType="BLISTER_PACKER" />
-          <AppearanceCheckDialog orderId={order.id} kind="TABLET" />
-          <AppearanceCheckDialog orderId={order.id} kind="FILM_COATED_TABLET" />
-          <AppearanceCheckDialog orderId={order.id} kind="BLISTER" />
-        </>}
-        <Link href={mixingHref} className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+        <Link href={mixingHref} className={orderActionClass}>
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><FileText aria-hidden="true" className="size-5" /></span>
           Phiếu pha chế
         </Link>
+        {!order.completed_at && <>
+          <EquipmentParametersDialog key={`press-${order.id}`} orderId={order.id} equipmentType="TABLET_PRESS" />
+          <AppearanceCheckDialog orderId={order.id} kind="TABLET" />
+          <EquipmentParametersDialog key={`coater-${order.id}`} orderId={order.id} equipmentType="FILM_COATER" />
+          <AppearanceCheckDialog orderId={order.id} kind="FILM_COATED_TABLET" />
+          <EquipmentParametersDialog key={`blister-${order.id}`} orderId={order.id} equipmentType="BLISTER_PACKER" />
+          <AppearanceCheckDialog orderId={order.id} kind="BLISTER" />
+        </>}
         {!order.completed_at && <CompleteOrderDialog key={order.id} orderId={order.id} batchNumber={order.batch_number} toolbar />}
-        <a href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+        <a href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className={orderActionClass}>
           <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Download aria-hidden="true" className="size-5" /></span>
           Tải ảnh xuống
         </a>

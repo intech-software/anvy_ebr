@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { OrderProductPage, ProductionOrder } from "@/lib/production-orders";
 import { completeProductionOrder, deleteProductionOrder } from "./actions";
+import { orderActionLayout } from "./order-action";
 import { OrderForm } from "./order-form";
 
 const overlayClass = "fixed inset-0 z-40 bg-black/45";
@@ -97,7 +98,7 @@ export function CompleteOrderDialog({ orderId, batchNumber, toolbar = false }: {
     }}>
       <AlertDialog.Trigger asChild>
         <button type="button" aria-label={`Kết thúc sản xuất lô ${batchNumber}`}
-          className={`inline-flex items-center gap-1 rounded-md font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700 ${toolbar ? "flex-col px-2 py-1 text-sm" : "px-1 py-0.5 text-right text-xs"}`}>
+          className={`rounded-md text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700 ${toolbar ? orderActionLayout : "inline-flex items-center gap-1 px-1 py-0.5 text-right text-xs font-medium"}`}>
           {toolbar ? (
             <span className="grid size-10 place-items-center rounded-full bg-red-700 text-white">
               <LockKeyhole aria-hidden="true" className="size-5" />

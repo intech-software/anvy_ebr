@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { appearanceKinds, type AppearanceKind, appearanceStatuses, appearanceUnitKeys, appearanceUnits, type AppearanceCheck } from "@/lib/appearance-checks";
 import { CheckPhotos, ProductionCheckForm, dateTime } from "./production-check-form";
+import { orderActionClass } from "./order-action";
 import { inlineTableClass } from "./inline-table";
 
 export function AppearanceCheckDialog({ orderId, kind, check }: { orderId: number; kind: AppearanceKind; check?: AppearanceCheck }) {
@@ -22,9 +23,9 @@ export function AppearanceCheckDialog({ orderId, kind, check }: { orderId: numbe
             Sửa
           </Button>
         ) : (
-          <button type="button" className="inline-flex max-w-44 flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+          <button type="button" className={orderActionClass}>
             <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Icon aria-hidden="true" className="size-5" /></span>
-            Kiểm tra {appearanceKinds[kind].subject}
+            {kind === "FILM_COATED_TABLET" ? "Cảm quan viên bao phim" : `Kiểm tra ${appearanceKinds[kind].subject}`}
           </button>
         )}
       </Dialog.Trigger>

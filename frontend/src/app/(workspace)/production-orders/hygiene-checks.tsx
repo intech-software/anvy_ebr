@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { hygieneStatuses, hygieneTypes, type HygieneCheck } from "@/lib/hygiene-checks";
 import { CheckPhotos, ProductionCheckForm, dateTime } from "./production-check-form";
+import { orderActionClass } from "./order-action";
 import { inlineTableClass } from "./inline-table";
 
 export function HygieneCheckDialog({ orderId, check }: { orderId: number; check?: HygieneCheck }) {
@@ -21,7 +22,7 @@ export function HygieneCheckDialog({ orderId, check }: { orderId: number; check?
             Sửa
           </Button>
         ) : (
-          <button type="button" className="inline-flex flex-col items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+          <button type="button" className={orderActionClass}>
             <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><ClipboardCheck aria-hidden="true" className="size-5" /></span>
             Kiểm tra vệ sinh
           </button>
