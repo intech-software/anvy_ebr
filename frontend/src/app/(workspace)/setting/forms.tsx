@@ -95,6 +95,23 @@ export function UserFields({
             </div>
           );
         })}
+        {!user && (
+          <div>
+            <label htmlFor="new-user-password" className="mb-1 block text-sm font-medium">Mật khẩu ban đầu</label>
+            <Input
+              id="new-user-password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={50}
+              aria-describedby="new-user-password-help"
+            />
+            <p id="new-user-password-help" className="mt-1 text-xs text-gray-600">
+              Dùng 8–50 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt. Để trống để hệ thống tạo mật khẩu.
+            </p>
+          </div>
+        )}
         <div>
           <label htmlFor={`${prefix}-department`} className="mb-1 block text-sm font-medium">Phòng ban</label>
           <select id={`${prefix}-department`} name="department" defaultValue={user?.department ?? ""} required className={input}>

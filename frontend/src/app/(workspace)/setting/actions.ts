@@ -83,13 +83,32 @@ export async function addUser(data: FormData): Promise<SettingsFormState> {
   const email = userEmailSchema.safeParse(data.get("email") ?? "");
   if (!email.success) return { status: "error", message: email.error.issues[0].message };
 
-  const response = await fetchSettings("/users", userProfile(data, email.data));
+  const password = data.get("password");
+  if (password !== null && password !== "" && (
+    typeof password !== "string" ||
+    password.length < 8 ||
+    password.length > 50 ||
+    Buffer.byteLength(password, "utf8") > 72 ||
+    !/[A-Z]/.test(password) ||
+    !/[a-z]/.test(password) ||
+    !/[0-9]/.test(password) ||
+    !/[\p{P}\p{S}]/u.test(password)
+  )) {
+    return { status: "error", message: "Mật khẩu cần 8–50 ký tự, tối đa 72 byte, có chữ hoa, chữ thường, số và ký tự đặc biệt." };
+  }
+
+  const response = await fetchSettings("/users", {
+    ...userProfile(data, email.data),
+    password: password || undefined,
+  });
   if (response?.ok) {
     const account = createdUserSchema.safeParse(await response.json().catch(() => null));
     refresh();
     return account.success
       ? { status: "success", message: "Đã tạo tài khoản người dùng.", initialPassword: account.data.initialPassword }
-      : { status: "error", message: "Tài khoản đã được tạo nhưng không nhận được mật khẩu đăng nhập." };
+      : password
+        ? { status: "success", message: "Đã tạo tài khoản người dùng." }
+        : { status: "error", message: "Tài khoản đã được tạo nhưng không nhận được mật khẩu đăng nhập." };
   }
   if (response?.status === 409) return { status: "error", message: "Tên đăng nhập hoặc email đã tồn tại." };
   if (response?.status === 403) return { status: "error", message: "Bạn chưa có quyền thêm người dùng." };
