@@ -16,7 +16,17 @@ import { ProductionPhotoStorageService } from './production-photo-storage.servic
 const checkNames: Record<AppearanceKind, string> = {
   TABLET: 'Hình thức viên nén',
   BLISTER: 'Hình thức vỉ',
+  BAG: 'Cảm quan túi',
+  BOTTLE: 'Cảm quan chai',
+  AMPOULE: 'Cảm quan ống',
   FILM_COATED_TABLET: 'Cảm quan viên bao phim',
+};
+
+const packagingUnits: Partial<Record<AppearanceKind, string>> = {
+  BLISTER: 'vỉ',
+  BAG: 'túi',
+  BOTTLE: 'chai',
+  AMPOULE: 'ống',
 };
 
 const unitKeys = [
@@ -129,8 +139,9 @@ export class AppearanceChecksService {
               'Vui lòng đánh giá đủ 10 viên bao phim.',
             );
           }
+          const packagingUnit = packagingUnits[kind];
           if (
-            kind === 'BLISTER' &&
+            packagingUnit &&
             !('status' in input) &&
             unitKeys
               .slice(4)
@@ -138,7 +149,9 @@ export class AppearanceChecksService {
                 (key) => input[key] !== undefined && previous?.[key] == null,
               )
           ) {
-            throw new BadRequestException('Mỗi lần kiểm tra ghi tối đa 4 vỉ.');
+            throw new BadRequestException(
+              `Mỗi lần kiểm tra ghi tối đa 4 ${packagingUnit}.`,
+            );
           }
 
           let newPhotos = keys;

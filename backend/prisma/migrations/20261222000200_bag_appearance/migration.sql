@@ -1,0 +1,2 @@
+ALTER TABLE production_order_appearance_checks
+  MODIFY COLUMN kind ENUM('TABLET', 'BLISTER', 'FILM_COATED_TABLET', 'BAG') NOT NULL DEFAULT 'TABLET';

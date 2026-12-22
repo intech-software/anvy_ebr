@@ -6,9 +6,9 @@ const tabletRequirement = [
   "- Màu sắc: màu sắc viên đồng nhất, không có chấm trên viên.",
 ].join("\n");
 
-const blisterRequirement = [
+const packagingRequirement = (unit: "vỉ" | "túi") => [
   "- Tần suất kiểm tra: 60 phút/lần.",
-  "- Hình thức: vỉ nguyên vẹn, không móp méo, không rách, không hở mép hàn, không dính bẩn.",
+  `- Hình thức: ${unit} nguyên vẹn, không móp méo, không rách, không hở mép hàn, không dính bẩn.`,
   "- Màu sắc: màu sắc đồng nhất, không lem màu, không có vết bẩn hoặc bất thường về màu sắc.",
 ].join("\n");
 
@@ -20,7 +20,28 @@ export const appearanceKinds = {
     unit: "Viên",
     requirement: "Đánh giá cảm quan 10 viên bao phim theo tiêu chuẩn của sản phẩm.",
   },
-  BLISTER: { label: "Vỉ", subject: "hình thức vỉ", unit: "Vỉ", requirement: blisterRequirement },
+  BLISTER: { label: "Vỉ", subject: "hình thức vỉ", unit: "Vỉ", requirement: packagingRequirement("vỉ") },
+  BAG: { label: "Túi", subject: "cảm quan túi", unit: "Túi", requirement: packagingRequirement("túi") },
+  BOTTLE: {
+    label: "Chai",
+    subject: "cảm quan chai",
+    unit: "Chai",
+    requirement: [
+      "- Tần suất kiểm tra: 60 phút/lần.",
+      "- Hình thức: chai tròn đều, không trầy xước, không móp méo hoặc biến dạng, gioăng không bị đứt.",
+      "- Màu sắc: đồng nhất, không có vết bẩn hoặc chấm đen.",
+    ].join("\n"),
+  },
+  AMPOULE: {
+    label: "Ống",
+    subject: "cảm quan ống",
+    unit: "Ống",
+    requirement: [
+      "- Tần suất kiểm tra: 30 phút/lần.",
+      "- Hình thức: vỉ không bị cắt lệch, ống không bẩn, không dính dịch, ngày in rõ ràng.",
+      "- Khả năng bẻ ống: ống bẻ được rời hẳn.",
+    ].join("\n"),
+  },
 } as const;
 export type AppearanceKind = keyof typeof appearanceKinds;
 
@@ -43,7 +64,7 @@ const appearanceResult = z.enum(["PASS", "FAIL"]).nullable();
 
 export const appearanceCheckSchema = z.object({
   id: z.int32().positive(),
-  kind: z.enum(["TABLET", "BLISTER", "FILM_COATED_TABLET"]),
+  kind: z.enum(["TABLET", "BLISTER", "FILM_COATED_TABLET", "BAG", "BOTTLE", "AMPOULE"]),
   requirement: z.string().nullish(),
   status: appearanceResult,
   unit_1_result: appearanceResult,
@@ -66,9 +87,10 @@ export type AppearanceCheck = z.infer<typeof appearanceCheckSchema>;
 export const appearanceChecksSchema = z.array(appearanceCheckSchema);
 
 export function appearanceUnits(kind: AppearanceKind, check?: AppearanceCheck) {
+  const limit = ["BLISTER", "BAG", "BOTTLE", "AMPOULE"].includes(kind) ? 4 : 10;
   return appearanceUnitKeys
     .map((key, index) => ({ key, number: index + 1 }))
-    .filter(({ key, number }) => kind !== "BLISTER" || number <= 4 || check?.[key] != null);
+    .filter(({ key, number }) => number <= limit || check?.[key] != null);
 }
 
 export function appearanceChecksPath(orderId: number) {

@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Grid2X2, Pill, PillBottle, SquarePen, X } from "lucide-react";
+import { Grid2X2, Milk, Pill, PillBottle, ShoppingBag, SquarePen, TestTube, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,7 +12,7 @@ import { orderActionClass } from "./order-action";
 import { inlineTableClass } from "./inline-table";
 
 export function AppearanceCheckDialog({ orderId, kind, check }: { orderId: number; kind: AppearanceKind; check?: AppearanceCheck }) {
-  const Icon = { TABLET: Pill, BLISTER: Grid2X2, FILM_COATED_TABLET: PillBottle }[kind];
+  const Icon = { TABLET: Pill, BLISTER: Grid2X2, BAG: ShoppingBag, BOTTLE: Milk, AMPOULE: TestTube, FILM_COATED_TABLET: PillBottle }[kind];
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>

@@ -89,7 +89,10 @@ function formatValue(value: unknown, field: string, item: ProductionOrder["item"
 }
 
 function HistoryChanges({ entry, item }: { entry: Entry; item: ProductionOrder["item"] }) {
-  const blister = entry.new_values?.kind === "BLISTER";
+  const kind = entry.new_values?.kind ?? entry.old_values?.kind;
+  const unit = typeof kind === "string" && Object.hasOwn(appearanceKinds, kind)
+    ? appearanceKinds[kind as AppearanceKind].unit
+    : "Viên";
   const changes = Object.entries(fieldsByEntity[entry.entity_type]).filter(([field]) =>
     entry.old_values?.[field] !== entry.new_values?.[field],
   );
@@ -108,7 +111,7 @@ function HistoryChanges({ entry, item }: { entry: Entry; item: ProductionOrder["
           <tbody>
             {changes.map(([field, label]) => (
               <tr key={field} className="border-b border-gray-200 align-top">
-                <th scope="row" className="px-2 py-2 font-medium wrap-anywhere text-gray-700">{blister ? label.replace(/^Viên /, "Vỉ ") : label}</th>
+                <th scope="row" className="px-2 py-2 font-medium wrap-anywhere text-gray-700">{label.replace(/^Viên /, `${unit} `)}</th>
                 <td className="px-2 py-2 whitespace-pre-wrap wrap-anywhere text-gray-600">{formatValue(entry.old_values?.[field], field, item)}</td>
                 <td className="px-2 py-2 font-medium whitespace-pre-wrap wrap-anywhere text-blue-800">{formatValue(entry.new_values?.[field], field, item)}</td>
               </tr>

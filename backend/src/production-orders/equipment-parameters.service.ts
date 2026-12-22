@@ -16,6 +16,9 @@ const equipmentNames: Record<EquipmentType, string> = {
   TABLET_PRESS: 'Máy dập viên',
   BLISTER_PACKER: 'Máy ép vỉ',
   FILM_COATER: 'Máy bao phim',
+  BAG_PACKER: 'Máy đóng túi',
+  BOTTLE_PACKER: 'Máy đóng chai',
+  AMPOULE_PACKER: 'Máy đóng ống',
 };
 
 const recordSelect = {

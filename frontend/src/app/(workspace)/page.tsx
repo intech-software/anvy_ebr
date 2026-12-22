@@ -334,6 +334,12 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
           <AppearanceCheckDialog orderId={order.id} kind="FILM_COATED_TABLET" />
           <EquipmentParametersDialog key={`blister-${order.id}`} orderId={order.id} equipmentType="BLISTER_PACKER" />
           <AppearanceCheckDialog orderId={order.id} kind="BLISTER" />
+          <EquipmentParametersDialog key={`bag-${order.id}`} orderId={order.id} equipmentType="BAG_PACKER" />
+          <AppearanceCheckDialog orderId={order.id} kind="BAG" />
+          <EquipmentParametersDialog key={`bottle-${order.id}`} orderId={order.id} equipmentType="BOTTLE_PACKER" />
+          <AppearanceCheckDialog orderId={order.id} kind="BOTTLE" />
+          <EquipmentParametersDialog key={`ampoule-${order.id}`} orderId={order.id} equipmentType="AMPOULE_PACKER" />
+          <AppearanceCheckDialog orderId={order.id} kind="AMPOULE" />
         </>}
         {!order.completed_at && <CompleteOrderDialog key={order.id} orderId={order.id} batchNumber={order.batch_number} toolbar />}
         <a href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className={orderActionClass}>

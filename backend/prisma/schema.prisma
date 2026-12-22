@@ -381,6 +381,9 @@ enum AppearanceKind {
   TABLET
   BLISTER
   FILM_COATED_TABLET
+  BAG
+  BOTTLE
+  AMPOULE
 }
 
 enum AppearanceStatus {
@@ -434,6 +437,9 @@ enum EquipmentType {
   TABLET_PRESS
   BLISTER_PACKER
   FILM_COATER
+  BAG_PACKER
+  BOTTLE_PACKER
+  AMPOULE_PACKER
 }
 
 model ProductionOrderEquipmentParameters {
