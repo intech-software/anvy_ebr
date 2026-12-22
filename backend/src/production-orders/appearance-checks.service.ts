@@ -14,6 +14,7 @@ import {
 import { ProductionPhotoStorageService } from './production-photo-storage.service';
 
 const checkNames: Record<AppearanceKind, string> = {
+  DATE_PRINT: 'Theo dõi in date',
   TABLET: 'Hình thức viên nén',
   BLISTER: 'Hình thức vỉ',
   BAG: 'Cảm quan túi',
@@ -46,6 +47,7 @@ type UnitResults = { unit_1_result: AppearanceStatus } & Partial<
   Record<(typeof unitKeys)[number], AppearanceStatus>
 >;
 type CheckInput =
+  | { kind: 'DATE_PRINT'; status: AppearanceStatus }
   | { status: AppearanceStatus }
   | (UnitResults & { kind?: AppearanceKind; requirement?: string });
 
@@ -130,6 +132,14 @@ export class AppearanceChecksService {
           const kind =
             previous?.kind ?? ('kind' in input ? input.kind : undefined);
           if (!kind) throw new BadRequestException('Thiếu loại kiểm tra.');
+          if (kind === 'DATE_PRINT') {
+            if (!('status' in input))
+              throw new BadRequestException('Vui lòng chọn kết quả in date.');
+            if (!keys.length && !previous?.photos.length)
+              throw new BadRequestException(
+                'Vui lòng chụp ít nhất một ảnh in date.',
+              );
+          }
           if (
             kind === 'FILM_COATED_TABLET' &&
             ('status' in input ||

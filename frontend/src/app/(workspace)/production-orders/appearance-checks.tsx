@@ -1,18 +1,18 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Grid2X2, Milk, Pill, PillBottle, ShoppingBag, SquarePen, TestTube, X } from "lucide-react";
+import { SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { appearanceKinds, type AppearanceKind, appearanceStatuses, appearanceUnitKeys, appearanceUnits, type AppearanceCheck } from "@/lib/appearance-checks";
 import { CheckPhotos, ProductionCheckForm, dateTime } from "./production-check-form";
-import { orderActionClass } from "./order-action";
+import { appearanceIcons, orderActionClass } from "./order-action";
 import { inlineTableClass } from "./inline-table";
 
 export function AppearanceCheckDialog({ orderId, kind, check }: { orderId: number; kind: AppearanceKind; check?: AppearanceCheck }) {
-  const Icon = { TABLET: Pill, BLISTER: Grid2X2, BAG: ShoppingBag, BOTTLE: Milk, AMPOULE: TestTube, FILM_COATED_TABLET: PillBottle }[kind];
+  const Icon = appearanceIcons[kind];
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -25,7 +25,7 @@ export function AppearanceCheckDialog({ orderId, kind, check }: { orderId: numbe
         ) : (
           <button type="button" className={orderActionClass}>
             <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Icon aria-hidden="true" className="size-5" /></span>
-            {kind === "FILM_COATED_TABLET" ? "Cảm quan viên bao phim" : `Kiểm tra ${appearanceKinds[kind].subject}`}
+            {kind === "DATE_PRINT" ? "Theo dõi in date" : kind === "FILM_COATED_TABLET" ? "Cảm quan viên bao phim" : `Kiểm tra ${appearanceKinds[kind].subject}`}
           </button>
         )}
       </Dialog.Trigger>
@@ -53,12 +53,13 @@ export function AppearanceCheckDetail({ orderId, orderCode, check, closeHref, re
   readOnly: boolean;
 }) {
   const kind = check && appearanceKinds[check.kind];
+  const datePrint = check?.kind === "DATE_PRINT";
   return (
     <article aria-labelledby="appearance-check-detail-title" className="mx-auto w-full max-w-4xl rounded-md border border-gray-200 bg-white p-4 text-sm shadow-md">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3">
         <div>
           <h2 id="appearance-check-detail-title" className="text-lg font-semibold text-gray-900">
-            {check ? `Kiểm tra ${appearanceKinds[check.kind].subject} #${check.id}` : "Kiểm tra hình thức"}
+            {check ? `${datePrint ? "Theo dõi in date" : "Kiểm tra " + appearanceKinds[check.kind].subject} #${check.id}` : "Kiểm tra hình thức"}
           </h2>
           {check && <time className="mt-1 block text-gray-500" dateTime={check.created_at}>{dateTime.format(new Date(check.created_at))}</time>}
         </div>
@@ -72,9 +73,11 @@ export function AppearanceCheckDetail({ orderId, orderCode, check, closeHref, re
       {check && kind ? (
         <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-4 pt-4 md:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] [&_dd]:wrap-anywhere [&_dt]:font-semibold [&_dt]:text-gray-600">
           <dt>Mã lệnh sản xuất</dt><dd>{orderCode || `#${orderId}`}</dd>
-          <dt>Dạng bào chế</dt><dd>{appearanceKinds[check.kind].label}</dd>
-          <dt>Yêu cầu</dt>
-          <dd className="whitespace-pre-wrap">{check.requirement ?? "—"}</dd>
+          {!datePrint && <>
+            <dt>Dạng bào chế</dt><dd>{appearanceKinds[check.kind].label}</dd>
+            <dt>Yêu cầu</dt>
+            <dd className="whitespace-pre-wrap">{check.requirement ?? "—"}</dd>
+          </>}
           {check.status ? (
             <div className="contents"><dt>Kết quả chung</dt><dd><Result value={check.status} /></dd></div>
           ) : appearanceUnits(check.kind, check).map(({ key, number }) => (
@@ -85,7 +88,7 @@ export function AppearanceCheckDetail({ orderId, orderCode, check, closeHref, re
           <dt>Thời điểm kiểm tra</dt><dd><time dateTime={check.created_at}>{dateTime.format(new Date(check.created_at))}</time></dd>
           <dt>Cập nhật</dt><dd><time dateTime={check.updated_at}>{dateTime.format(new Date(check.updated_at))}</time></dd>
           <dt>Người nhập</dt><dd>{check.checker_name}</dd>
-          <dt>Ảnh kiểm tra</dt>
+          <dt>{datePrint ? "Ảnh in date" : "Ảnh kiểm tra"}</dt>
           <dd>{check.photos.length > 0 ? <CheckPhotos orderId={orderId} check={check} /> : (
             <p className="rounded-md border border-dashed border-gray-200 p-4 text-center text-gray-500">Không có ảnh.</p>
           )}</dd>
@@ -99,7 +102,9 @@ export function AppearanceCheckDetail({ orderId, orderCode, check, closeHref, re
   );
 }
 
-export function InlineAppearanceChecks({ checks, orderHref }: { checks?: AppearanceCheck[]; orderHref: string }) {
+export function InlineAppearanceChecks({ checks, orderHref, datePrint = false }: { checks?: AppearanceCheck[]; orderHref: string; datePrint?: boolean }) {
+  const title = datePrint ? "Theo dõi in date" : "Kiểm tra hình thức";
+  const titleId = datePrint ? "date-checks-title" : "appearance-checks-title";
   const router = useRouter();
   const unitKeys = new Set(checks?.flatMap(check =>
     check.status ? [] : appearanceUnits(check.kind, check).map(({ key }) => key),
@@ -107,22 +112,22 @@ export function InlineAppearanceChecks({ checks, orderHref }: { checks?: Appeara
   const units = appearanceUnitKeys.filter(key => unitKeys.has(key));
   const showOverall = checks?.some(check => check.status !== null);
   return (
-    <section aria-labelledby="appearance-checks-title" className="mx-auto mt-4 w-full max-w-4xl min-w-0 overflow-hidden rounded-md border border-gray-200 bg-white p-4 shadow-md">
+    <section aria-labelledby={titleId} className="mx-auto mt-4 w-full max-w-4xl min-w-0 overflow-hidden rounded-md border border-gray-200 bg-white p-4 shadow-md">
       <div className="mb-4 flex items-center gap-3">
-        <h2 id="appearance-checks-title" className="text-sm font-semibold">Kiểm tra hình thức</h2>
+        <h2 id={titleId} className="text-sm font-semibold">{title}</h2>
         {checks && <span className="rounded-full bg-gray-200 px-3 py-1 text-sm font-semibold text-gray-700">{checks.length}</span>}
       </div>
       {!checks?.length ? (
         <p role={checks ? undefined : "alert"} className="rounded-md border border-dashed border-gray-200 p-6 text-center text-sm text-gray-600">
-          {checks ? "Chưa có dữ liệu kiểm tra hình thức." : "Không thể tải dữ liệu kiểm tra hình thức."}
+          {checks ? "Chưa có dữ liệu" : "Không thể tải dữ liệu"} {title.toLowerCase()}.
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table aria-labelledby="appearance-checks-title" className={inlineTableClass}>
+          <table aria-labelledby={titleId} className={inlineTableClass}>
             <thead>
               <tr>
                 <th scope="col">Thời điểm</th>
-                <th scope="col">Dạng bào chế</th>
+                <th scope="col">{datePrint ? "Số ảnh" : "Dạng bào chế"}</th>
                 {showOverall && <th scope="col" className="text-center">Kết quả chung</th>}
                 {units.map(key => (
                   <th key={key} scope="col" className="text-center">Đơn vị {appearanceUnitKeys.indexOf(key) + 1}</th>
@@ -138,11 +143,11 @@ export function InlineAppearanceChecks({ checks, orderHref }: { checks?: Appeara
                     if (event.target instanceof Element && !event.target.closest("a")) router.push(href);
                   }}>
                     <td className="whitespace-nowrap">
-                      <Link href={href} aria-label={`Xem chi tiết kiểm tra hình thức #${check.id}`} className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-blue-600">
+                      <Link href={href} aria-label={`Xem chi tiết ${title.toLowerCase()} #${check.id}`} className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-blue-600">
                         <time dateTime={check.created_at}>{dateTime.format(new Date(check.created_at))}</time>
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap">{appearanceKinds[check.kind].label}</td>
+                    <td className="whitespace-nowrap">{datePrint ? check.photos.length : appearanceKinds[check.kind].label}</td>
                     {showOverall && <td className="whitespace-nowrap text-center"><Result value={check.status} /></td>}
                     {units.map(key => (
                       <td key={key} className="whitespace-nowrap text-center"><Result value={check[key]} /></td>

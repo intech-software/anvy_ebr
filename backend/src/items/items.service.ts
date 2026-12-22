@@ -9,6 +9,11 @@ import { Prisma, type Items } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
+import {
+  itemFeatures,
+  updateSetting,
+  type FeatureMutation,
+} from './item-features';
 import type { ItemWorkbookPreviewRow, ItemWorkbookRow } from './items-workbook';
 import type {
   CopyMixingActivityTemplateInput,
@@ -67,11 +72,13 @@ export class ItemsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list({
+    codePrefix,
     q,
     name = '',
     unit,
     page,
   }: {
+    codePrefix?: string;
     q: string;
     name?: string;
     unit: string;
@@ -82,6 +89,7 @@ export class ItemsService {
     const unitFilter = unit.replace(/[\\%_]/g, '\\$&');
     const items = await this.prisma.items.findMany({
       where: {
+        item_code: codePrefix ? { startsWith: codePrefix } : undefined,
         OR: keyword
           ? [
               { item_code: { contains: keyword } },
@@ -103,9 +111,52 @@ export class ItemsService {
 
   async get(id: number) {
     validateItemId(id);
-    const item = await this.prisma.items.findUnique({ where: { id } });
+    const item = await this.prisma.items.findUnique({
+      where: { id },
+      include: { featureConfig: true },
+    });
     if (!item) throw new NotFoundException('Item not found');
-    return item;
+    const { featureConfig, ...fields } = item;
+    return { ...fields, features: itemFeatures(featureConfig?.settings) };
+  }
+
+  async changeFeatures(id: number, actorId: number, input: FeatureMutation) {
+    validateItemId(id);
+    return this.prisma.$transaction(async (tx) => {
+      const item = await this.lockItem(tx, id);
+      const previous = await tx.itemFeatureConfig.findUnique({
+        where: { item_id: id },
+      });
+      let settings: Prisma.InputJsonValue;
+      if ('sourceId' in input) {
+        if (input.sourceId === id)
+          throw new BadRequestException('Hãy chọn mã hàng khác.');
+        const source = await tx.items.findUnique({
+          where: { id: input.sourceId },
+          select: { featureConfig: true },
+        });
+        if (!source)
+          throw new NotFoundException('Không tìm thấy mã hàng nguồn.');
+        settings = source.featureConfig?.settings ?? {};
+      } else {
+        settings = updateSetting(previous?.settings, input);
+      }
+      await tx.itemFeatureConfig.upsert({
+        where: { item_id: id },
+        create: { item_id: id, settings },
+        update: { settings },
+      });
+      await writeAuditLog(tx, {
+        actorId,
+        entityType: 'items',
+        entityId: id,
+        entityName: item.item_name,
+        action: 'UPDATE',
+        oldValues: { features: previous?.settings ?? {} },
+        newValues: { features: settings },
+      });
+      return itemFeatures(settings);
+    });
   }
 
   async listMixingActivityTemplates(id: number) {

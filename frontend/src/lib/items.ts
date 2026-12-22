@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
+import { featuresSchema } from "./item-features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchBackend, accessTokenCookie } from "@/lib/auth";
 
 export const itemSchema = z.object({
+  features: featuresSchema.optional(),
   id: z.number().int().positive(),
   item_code: z.string(),
   item_name: z.string(),
@@ -41,7 +43,7 @@ export type ItemImportPreview = z.infer<typeof itemImportPreviewSchema>;
 
 type MixingTemplatePath = `/mixing-activity-templates?${string}` | `/${number}/mixing-activity-templates${"" | "/copy" | `/${number}` | `/${number}/stages${"" | `/${number}/steps`}`}`;
 
-export async function fetchItems(path: "" | `?${string}` | `/${number}` | MixingTemplatePath | "/template" | "/import" | "/import/preview", init?: RequestInit) {
+export async function fetchItems(path: "" | `?${string}` | `/${number}` | `/${number}/features` | MixingTemplatePath | "/template" | "/import" | "/import/preview", init?: RequestInit) {
   const token = (await cookies()).get(accessTokenCookie)?.value;
   if (!token) redirect("/login");
 

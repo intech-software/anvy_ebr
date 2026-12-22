@@ -47,6 +47,7 @@ import {
   ItemResponse,
 } from '../swagger/api-models';
 import { ItemSessionGuard } from './item-session.guard';
+import { featureMutation } from './item-features';
 import { itemInputSchema } from './item-input.schema';
 import {
   createItemsWorkbook,
@@ -67,6 +68,10 @@ import {
 } from './mixing-activity-stage.schema';
 
 const filtersSchema = z.object({
+  codePrefix: z
+    .string()
+    .regex(/^[A-Z]{1,191}$/)
+    .optional(),
   q: z.string().trim().max(191).default(''),
   name: z.string().trim().max(191).default(''),
   unit: z.string().trim().max(191).default(''),
@@ -247,6 +252,21 @@ export class ItemsController {
       id,
       await this.auth.getSessionUserId(authorization),
       parsed.data,
+    );
+  }
+
+  @Patch(':id/features')
+  async changeFeatures(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const input = featureMutation.safeParse(body);
+    if (!input.success) throw new BadRequestException('Cấu hình không hợp lệ.');
+    return this.items.changeFeatures(
+      id,
+      await this.auth.getSessionUserId(authorization),
+      input.data,
     );
   }
 

@@ -13,6 +13,7 @@ const packagingRequirement = (unit: "vỉ" | "túi") => [
 ].join("\n");
 
 export const appearanceKinds = {
+  DATE_PRINT: { label: "Theo dõi in date", subject: "in date", unit: "", requirement: "" },
   TABLET: { label: "Viên nén", subject: "hình thức viên nén", unit: "Viên", requirement: tabletRequirement },
   FILM_COATED_TABLET: {
     label: "Viên bao phim",
@@ -64,7 +65,7 @@ const appearanceResult = z.enum(["PASS", "FAIL"]).nullable();
 
 export const appearanceCheckSchema = z.object({
   id: z.int32().positive(),
-  kind: z.enum(["TABLET", "BLISTER", "FILM_COATED_TABLET", "BAG", "BOTTLE", "AMPOULE"]),
+  kind: z.enum(["TABLET", "BLISTER", "FILM_COATED_TABLET", "BAG", "BOTTLE", "AMPOULE", "DATE_PRINT"]),
   requirement: z.string().nullish(),
   status: appearanceResult,
   unit_1_result: appearanceResult,

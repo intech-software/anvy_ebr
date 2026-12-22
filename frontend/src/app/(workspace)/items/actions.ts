@@ -1,10 +1,30 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { featuresSchema, type Feature } from "@/lib/item-features";
 import { z } from "zod";
-import { fetchItems, itemImportPreviewSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
+import { fetchItems, itemImportPreviewSchema, itemListSchema, itemSchema, type ItemImportPreview } from "@/lib/items";
 import { menuKeyword } from "@/lib/menu-search";
 import { mixingActivityTemplateDetailSchema, mixingActivityTemplateSchema, mixingTemplateSourcesSchema, type MixingStageOperation, type MixingStageStepMutation } from "@/lib/mixing-activity-templates";
+
+export async function findFeatureSources(query: string, page: number, prefix: string) {
+  if (typeof query !== "string" || !z.int32().positive().safeParse(page).success) return null;
+  const params = new URLSearchParams({ q: query.trim().slice(0, 191), page: String(page) });
+  if (prefix) params.set("codePrefix", prefix);
+  const response = await fetchItems(`?${params}`);
+  return response?.ok ? itemListSchema.safeParse(await response.json().catch(() => null)).data ?? null : null;
+}
+
+export async function saveFeatures(id: number, input: Pick<Feature, "key" | "enabled" | "required" | "order"> | { sourceId: number }) {
+  if (!z.int32().positive().safeParse(id).success) return null;
+  const response = await fetchItems(`/${id}/features`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+  });
+  if (!response?.ok) return null;
+  const features = featuresSchema.safeParse(await response.json().catch(() => null)).data;
+  if (features) refresh();
+  return features ?? null;
+}
 
 export async function saveItem(id: number | null, formData: FormData, listPage = 1, originalName?: string, keyword?: string | null) {
   const rawMonths = formData.get("shelf_life_months");

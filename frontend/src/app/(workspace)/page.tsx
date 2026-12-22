@@ -1,9 +1,12 @@
-import { ChevronLeft, ChevronRight, Download, FileText, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardCheck, Download, FileText, Gauge, LockKeyhole, X } from "lucide-react";
 import Link from "next/link";
+import { selectedFeatures } from "@/lib/item-features";
+import { appearanceKinds } from "@/lib/appearance-checks";
+import { equipmentNames } from "@/lib/equipment-parameters";
 import { DetailLayout } from "@/components/detail-layout";
 import { hygieneChecksPath, hygieneChecksSchema, hygieneIdSchema } from "@/lib/hygiene-checks";
 import { equipmentIdSchema, equipmentParametersPath, equipmentParametersSchema } from "@/lib/equipment-parameters";
-import { orderActionClass } from "./production-orders/order-action";
+import { appearanceIcons, orderActionClass, orderActionLayout } from "./production-orders/order-action";
 import { EquipmentParameterDetail, EquipmentParametersDialog, InlineEquipmentParameters } from "./production-orders/equipment-parameters";
 import { appearanceChecksPath, appearanceChecksSchema, appearanceIdSchema } from "@/lib/appearance-checks";
 import { AppearanceCheckDetail, AppearanceCheckDialog, InlineAppearanceChecks } from "./production-orders/appearance-checks";
@@ -161,7 +164,7 @@ export default async function Home({
     <section className="m-2 h-[calc(100%_-_1rem)] overflow-hidden rounded-lg bg-white shadow-md">
       <DetailLayout list={<div className="h-full overflow-auto">{listing}</div>}>
         <section aria-label="Chi tiết lệnh sản xuất" className="h-full min-w-0 overflow-auto p-4">
-          {selected && !selected.completed_at && (viewingMaterials || viewingHygieneCheck || viewingMixing) && (
+          {selected && !selected.completed_at && selected.features?.some(f => f.key === "complete" && f.enabled) && (viewingMaterials || viewingHygieneCheck || viewingMixing) && (
             <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 flex justify-end border-b border-gray-200 bg-white px-4 py-2">
               <CompleteOrderDialog key={selected.id} orderId={selected.id} batchNumber={selected.batch_number} />
             </div>
@@ -224,11 +227,17 @@ export default async function Home({
               {selected ? (
                 <>
                   <OrderDetail order={selected} materialsHref={href(page, selected.id, "materials")} mixingHref={href(page, selected.id, "mixing")} />
-                  <OrderMaterials key={selected.id} order={selected} materials={materials} access={materialAccess} />
-                  <MixingRecordsPanel order={selected} list={mixingList} page={page} keyword={keyword} />
-                  <InlineHygieneChecks orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />
-                  <InlineAppearanceChecks checks={appearanceChecks} orderHref={detailHref} />
-                  <InlineEquipmentParameters orderId={selected.id} records={equipmentParameters} orderHref={detailHref} />
+                  {selectedFeatures(selected.features ?? [], "section").map(({ key }) => {
+                    if (key === "materials") return <OrderMaterials key={selected.id} order={selected} materials={materials} access={materialAccess} />;
+                    if (key === "mixingRecords") return <MixingRecordsPanel key={key} order={selected} list={mixingList} page={page} keyword={keyword} />;
+                    if (key === "hygieneChecks") return <InlineHygieneChecks key={key} orderId={selected.id} checks={hygieneChecks} orderHref={detailHref} />;
+                    if (key === "appearanceChecks" || key === "dateChecks") {
+                      const datePrint = key === "dateChecks";
+                      return <InlineAppearanceChecks key={key} datePrint={datePrint} checks={appearanceChecks?.filter(c => (c.kind === "DATE_PRINT") === datePrint)} orderHref={detailHref} />;
+                    }
+                    if (key === "equipmentParameters") return <InlineEquipmentParameters key={key} orderId={selected.id} records={equipmentParameters} orderHref={detailHref} />;
+                    return null;
+                  })}
                 </>
               ) : (
                 <p role="alert" className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
@@ -316,36 +325,49 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
         {order.item.item_name} - {order.batch_number}
       </h2>
       <div role="group" aria-label="Thao tác lệnh sản xuất" className="grid grid-cols-3 items-start gap-x-1 gap-y-2 py-3 @min-[18rem]:grid-cols-4 @min-[38rem]:grid-cols-6 @min-[38rem]:gap-2">
-        <Link href={materialsHref} className={orderActionClass}>
-          <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white">
-            <FileText aria-hidden="true" className="size-5" />
-          </span>
-          {order.completed_at ? "Xem phiếu cân" : "Chụp ảnh cân"}
-        </Link>
-        {!order.completed_at && <HygieneCheckDialog orderId={order.id} />}
-        <Link href={mixingHref} className={orderActionClass}>
-          <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><FileText aria-hidden="true" className="size-5" /></span>
-          Phiếu pha chế
-        </Link>
-        {!order.completed_at && <>
-          <EquipmentParametersDialog key={`press-${order.id}`} orderId={order.id} equipmentType="TABLET_PRESS" />
-          <AppearanceCheckDialog orderId={order.id} kind="TABLET" />
-          <EquipmentParametersDialog key={`coater-${order.id}`} orderId={order.id} equipmentType="FILM_COATER" />
-          <AppearanceCheckDialog orderId={order.id} kind="FILM_COATED_TABLET" />
-          <EquipmentParametersDialog key={`blister-${order.id}`} orderId={order.id} equipmentType="BLISTER_PACKER" />
-          <AppearanceCheckDialog orderId={order.id} kind="BLISTER" />
-          <EquipmentParametersDialog key={`bag-${order.id}`} orderId={order.id} equipmentType="BAG_PACKER" />
-          <AppearanceCheckDialog orderId={order.id} kind="BAG" />
-          <EquipmentParametersDialog key={`bottle-${order.id}`} orderId={order.id} equipmentType="BOTTLE_PACKER" />
-          <AppearanceCheckDialog orderId={order.id} kind="BOTTLE" />
-          <EquipmentParametersDialog key={`ampoule-${order.id}`} orderId={order.id} equipmentType="AMPOULE_PACKER" />
-          <AppearanceCheckDialog orderId={order.id} kind="AMPOULE" />
-        </>}
-        {!order.completed_at && <CompleteOrderDialog key={order.id} orderId={order.id} batchNumber={order.batch_number} toolbar />}
-        <a href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className={orderActionClass}>
-          <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Download aria-hidden="true" className="size-5" /></span>
-          Tải ảnh xuống
-        </a>
+        {selectedFeatures(order.features ?? [], "action").map(({ key, label, section }) => {
+          if (key === "weigh") return (
+            <Link key={key} href={materialsHref} title={order.completed_at ? "Xem phiếu cân" : undefined} className={orderActionClass}>
+              <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white">
+                <FileText aria-hidden="true" className="size-5" />
+              </span>
+              {label}
+            </Link>
+          );
+          if (key === "mixing") return (
+            <Link key={key} href={mixingHref} className={orderActionClass}>
+              <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><FileText aria-hidden="true" className="size-5" /></span>
+              {label}
+            </Link>
+          );
+          if (key === "download") return (
+            <a key={key} href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className={orderActionClass}>
+              <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Download aria-hidden="true" className="size-5" /></span>
+              {label}
+            </a>
+          );
+          if (order.completed_at) {
+            const Icon = key === "complete" ? LockKeyhole
+              : key === "hygiene" ? ClipboardCheck
+              : section === "equipmentParameters" ? Gauge
+              : Object.hasOwn(appearanceIcons, key) ? appearanceIcons[key as keyof typeof appearanceIcons]
+              : FileText;
+            return (
+              <button key={key} type="button" disabled title="Lệnh đã kết thúc sản xuất"
+                className={`${orderActionLayout} cursor-not-allowed opacity-60 ${key === "complete" ? "text-red-700" : "text-gray-700"}`}>
+                <span className={`grid size-10 place-items-center rounded-full text-white ${key === "complete" ? "bg-red-700" : "bg-blue-500"}`}>
+                  <Icon aria-hidden="true" className="size-5" />
+                </span>
+                {label}
+              </button>
+            );
+          }
+          if (key === "complete") return <CompleteOrderDialog key={`complete-${order.id}`} orderId={order.id} batchNumber={order.batch_number} toolbar />;
+          if (key === "hygiene") return <HygieneCheckDialog key={key} orderId={order.id} />;
+          if (Object.hasOwn(equipmentNames, key)) return <EquipmentParametersDialog key={`${key}-${order.id}`} orderId={order.id} equipmentType={key as keyof typeof equipmentNames} />;
+          if (Object.hasOwn(appearanceKinds, key)) return <AppearanceCheckDialog key={key} orderId={order.id} kind={key as keyof typeof appearanceKinds} />;
+          return null;
+        })}
       </div>
       <dl className="space-y-4 py-4 text-sm">
         {fields.map(([label, value]) => (

@@ -42,10 +42,17 @@ const unitSchema = z.strictObject({
   unit_9_result: resultSchema.optional(),
   unit_10_result: resultSchema.optional(),
 });
-const createSchema = unitSchema.extend({
-  kind: z.enum(AppearanceKind),
-  requirement: z.string().trim().min(1).max(500),
-});
+const createSchema = z.union([
+  unitSchema.extend({
+    kind: z.enum(AppearanceKind).exclude(['DATE_PRINT']),
+    requirement: z.string().trim().min(1).max(500),
+  }),
+  z.strictObject({
+    upload_id: z.uuid(),
+    kind: z.literal('DATE_PRINT'),
+    status: resultSchema,
+  }),
+]);
 const fieldsSchema = z.union([
   unitSchema.strict(),
   z.strictObject({ upload_id: z.uuid(), status: resultSchema }),

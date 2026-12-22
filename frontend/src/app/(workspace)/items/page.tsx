@@ -6,6 +6,7 @@ import { menuKeyword } from "@/lib/menu-search";
 import { mixingActivityTemplateDetailSchema, mixingActivityTemplatesSchema } from "@/lib/mixing-activity-templates";
 import { z } from "zod";
 import { AddItemDialog } from "./add-item-dialog";
+import { ItemFeatures } from "./item-features";
 import { DeleteItemDialog } from "./delete-item-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
 import { ItemsImportMenu } from "./items-import-menu";
@@ -217,6 +218,7 @@ export default async function ItemsPage({
                   {itemResponse?.status === 404 ? "Hàng hoá này không còn tồn tại." : "Không thể tải chi tiết hàng hoá."}
                 </p>
               )}
+              {selected?.features && <ItemFeatures key={selected.id} itemId={selected.id} code={selected.item_code} initial={selected.features} />}
               {selected && <MixingActivityTemplatesPanel item={selected} templates={templates} detailHref={templateHref} />}
             </>
           )}

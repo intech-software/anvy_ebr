@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { featuresSchema } from "./item-features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fetchBackend, accessTokenCookie } from "@/lib/auth";
@@ -12,6 +13,7 @@ const productSchema = z.object({
 });
 
 export const productionOrderSchema = z.object({
+  features: featuresSchema.optional(),
   id: z.number().int().positive(),
   item: productSchema,
   order_code: z.string().nullable().default(null),

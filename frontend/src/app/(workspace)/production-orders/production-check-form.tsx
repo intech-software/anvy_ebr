@@ -87,6 +87,7 @@ type CheckProps = { orderId: number } & (
 
 export function ProductionCheckForm({ orderId, check, appearance, onSaved }: CheckProps & { onSaved: () => void }) {
   const subject = appearance ? appearanceKinds[appearance].subject : "vệ sinh";
+  const datePrint = appearance === "DATE_PRINT";
   const schema = appearance ? appearanceCheckSchema : hygieneCheckSchema;
   const path = appearance ? appearanceChecksPath(orderId) : hygieneChecksPath(orderId);
   const router = useRouter();
@@ -110,11 +111,15 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
     event.preventDefault();
     if (pending) return;
     const data = new FormData(event.currentTarget);
+    if (datePrint && !files.current.length && !check?.photos.length) {
+      toast.error("Vui lòng chụp ít nhất một ảnh in date.");
+      return;
+    }
     uploadId.current ??= uuid();
     data.set("upload_id", uploadId.current);
     if (appearance && !check) {
       data.set("kind", appearance);
-      data.set("requirement", appearanceKinds[appearance].requirement);
+      if (!datePrint) data.set("requirement", appearanceKinds[appearance].requirement);
     }
     files.current.forEach((file) => data.append("photos", file));
     startTransition(async () => {
@@ -140,7 +145,7 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
   return (
     <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg -translate-1/2 overflow-auto rounded-lg border border-gray-200 bg-white p-6 shadow-lg"
       onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }}>
-      <Dialog.Title className="mb-4 text-center text-lg font-semibold">{check ? "Sửa kiểm tra" : "Kiểm tra"} {subject}</Dialog.Title>
+      <Dialog.Title className="mb-4 text-center text-lg font-semibold">{datePrint ? "Theo dõi in date" : `${check ? "Sửa kiểm tra" : "Kiểm tra"} ${subject}`}</Dialog.Title>
       <Dialog.Description className="sr-only">Nhập kết quả {subject} của lô sản xuất.</Dialog.Description>
       <Dialog.Close asChild>
         <Button type="button" aria-label="Đóng" disabled={pending} className={`absolute top-3 right-3 size-8 p-0 has-[>svg]:px-0 ${outline}`}><X aria-hidden="true" className="size-4" /></Button>
@@ -164,7 +169,7 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
             </select>
           </label>
           </>}
-          {appearance && (
+          {appearance && !datePrint && (
             <div className="space-y-2">
               <p className="text-sm font-medium">Yêu cầu{check && !check.requirement ? " (mẫu hiện tại)" : ""}</p>
               <div className="whitespace-pre-line rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm leading-5 text-gray-900">
@@ -172,7 +177,7 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
               </div>
             </div>
           )}
-          {(appearance && !check?.status
+          {(appearance && !datePrint && !check?.status
             ? appearanceUnits(appearance, check).map(({ key, number }) => {
                 const required = number === 1 || appearance === "FILM_COATED_TABLET";
                 return {
@@ -182,7 +187,7 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
                   required,
                 };
               })
-            : [{ name: "status", label: appearance ? "Kết quả chung" : "Trạng thái vệ sinh", selected: check?.status, required: true }]
+            : [{ name: "status", label: datePrint ? "Kết quả in date" : appearance ? "Kết quả chung" : "Trạng thái vệ sinh", selected: check?.status, required: true }]
           ).map(({ name, label, selected, required }) => (
             <fieldset key={name} className="space-y-2">
               <legend className="text-sm font-medium">{label}</legend>
@@ -193,14 +198,14 @@ export function ProductionCheckForm({ orderId, check, appearance, onSaved }: Che
                       ? "has-checked:border-green-600 has-checked:bg-green-50 has-checked:text-green-700 has-checked:hover:bg-green-100"
                       : "has-checked:border-red-600 has-checked:bg-red-50 has-checked:text-red-700 has-checked:hover:bg-red-100"}`
                     : "flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm has-checked:border-blue-500 has-checked:bg-blue-50"}>
-                    <input className={appearance ? "sr-only" : undefined} type="radio" name={name} value={value} required={required} defaultChecked={selected === value} />{label}
+                    <input className={datePrint ? "mr-2 size-4 accent-current" : appearance ? "sr-only" : undefined} type="radio" name={name} value={value} required={required} defaultChecked={selected === value} />{label}
                   </label>
                 ))}
               </div>
             </fieldset>
           ))}
           <ProductionPhotoPicker
-            label={appearance ? `Ảnh kiểm tra ${subject} (tùy chọn)` : "Hình ảnh (tùy chọn)"}
+            label={datePrint ? (check ? "Bổ sung ảnh in date" : "Ảnh in date") : appearance ? `Ảnh kiểm tra ${subject} (tùy chọn)` : "Hình ảnh (tùy chọn)"}
             onChange={selected => { files.current = selected; uploadId.current = null; }}
           />
           {check && (

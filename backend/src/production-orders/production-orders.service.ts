@@ -10,6 +10,11 @@ import { Prisma, type Items } from '@prisma/client';
 import { writeAuditLog } from '../audit-logs/write-audit-log';
 import { PrismaService } from '../prisma.service';
 import {
+  checkRequiredFeatures,
+  itemFeatures,
+  readFeatureSnapshot,
+} from '../items/item-features';
+import {
   completedOrderMessage,
   lockProductionOrder,
   lockWritableProductionOrder,
@@ -112,7 +117,9 @@ export class ProductionOrdersService {
   ) {}
 
   async list(page: number, q: string) {
-    const terms = [...new Set(q.normalize('NFC').split(/\s+/u).filter(Boolean))];
+    const terms = [
+      ...new Set(q.normalize('NFC').split(/\s+/u).filter(Boolean)),
+    ];
     const orders = await this.prisma.productionOrders.findMany({
       where: {
         AND: terms.map((term) => {
@@ -143,10 +150,24 @@ export class ProductionOrdersService {
   async get(id: number) {
     const order = await this.prisma.productionOrders.findUnique({
       where: { id },
-      select: orderSelect,
+      select: {
+        ...orderSelect,
+        feature_config_snapshot: true,
+        item: { select: { ...orderSelect.item.select, featureConfig: true } },
+      },
     });
     if (!order) throw new NotFoundException('Production order not found');
-    return serializeOrder(order);
+    const {
+      feature_config_snapshot,
+      item: { featureConfig, ...item },
+      ...fields
+    } = order;
+    return {
+      ...serializeOrder({ ...fields, item }),
+      features: order.completed_at
+        ? readFeatureSnapshot(feature_config_snapshot, order.item_id)
+        : itemFeatures(featureConfig?.settings),
+    };
   }
 
   async listMaterials(id: number) {
@@ -571,10 +592,23 @@ export class ProductionOrdersService {
           const order = await lockProductionOrder(tx, id);
           if (order.completed_at) return;
 
+          const config = await tx.itemFeatureConfig.findUnique({
+            where: { item_id: order.item_id },
+          });
+          const features = itemFeatures(config?.settings);
+          await checkRequiredFeatures(tx, id, features);
           const completed_at = new Date();
           await tx.productionOrders.update({
             where: { id },
-            data: { completed_at },
+            data: {
+              completed_at,
+              feature_config_snapshot: {
+                version: 1,
+                item_id: order.item_id,
+                captured_at: completed_at.toISOString(),
+                features,
+              },
+            },
             select: { id: true },
           });
           await writeAuditLog(tx, {
@@ -616,7 +650,9 @@ export class ProductionOrdersService {
         const previous = await this.lockOrder(tx, id);
         const { item_id, ...changes } = data;
         if (item_id !== previous.item_id) {
-          throw new BadRequestException('Không thể thay đổi mã sản phẩm của lô.');
+          throw new BadRequestException(
+            'Không thể thay đổi mã sản phẩm của lô.',
+          );
         }
         const productionDate =
           data.production_date === undefined
@@ -713,18 +749,21 @@ export class ProductionOrdersService {
         },
         select: { storage_key: true },
       });
-      const appearance = await tx.productionOrderAppearanceCheckPhotos.findMany({
-        where: {
-          appearanceCheck: { production_order_id: id },
+      const appearance = await tx.productionOrderAppearanceCheckPhotos.findMany(
+        {
+          where: {
+            appearanceCheck: { production_order_id: id },
+          },
+          select: { storage_key: true },
         },
-        select: { storage_key: true },
-      });
-      const equipment = await tx.productionOrderEquipmentParameterPhotos.findMany({
-        where: {
-          equipmentParameter: { production_order_id: id },
-        },
-        select: { storage_key: true },
-      });
+      );
+      const equipment =
+        await tx.productionOrderEquipmentParameterPhotos.findMany({
+          where: {
+            equipmentParameter: { production_order_id: id },
+          },
+          select: { storage_key: true },
+        });
       const mixing = await tx.productionOrderMixingStepPhotos.findMany({
         where: { step: { stage: { record: { production_order_id: id } } } },
         select: { storage_key: true },
@@ -738,9 +777,13 @@ export class ProductionOrdersService {
         action: 'DELETE',
         oldValues: auditValues(order),
       });
-      return [...weighing, ...hygiene, ...appearance, ...equipment, ...mixing].map(
-        ({ storage_key }) => storage_key,
-      );
+      return [
+        ...weighing,
+        ...hygiene,
+        ...appearance,
+        ...equipment,
+        ...mixing,
+      ].map(({ storage_key }) => storage_key);
     });
     await this.photoStorage.remove(storageKeys);
   }
