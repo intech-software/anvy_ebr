@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ClipboardCheck, Download, FileText, Gauge, LockKeyhole, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardCheck, FileText, Gauge, LockKeyhole, X } from "lucide-react";
 import Link from "next/link";
 import { selectedFeatures } from "@/lib/item-features";
 import { appearanceKinds } from "@/lib/appearance-checks";
@@ -29,6 +29,7 @@ import { HygieneCheckDetail, HygieneCheckDialog, InlineHygieneChecks } from "./p
 import { formatBatchSize, MaterialsTable, OrderDate } from "./production-orders/materials-table";
 import { menuKeyword } from "@/lib/menu-search";
 import { CompleteOrderDialog, DeleteOrderDialog, OrderDialog } from "./production-orders/order-dialogs";
+import { DownloadPhotosButton } from "./production-orders/download-photos-button";
 import { OrderImportDialog } from "./production-orders/order-import-dialog";
 import { OrderHistory } from "./production-orders/order-history";
 
@@ -344,10 +345,7 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
             </Link>
           );
           if (key === "download") return (
-            <a key={key} href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh của các mục được bật trong lệnh sản xuất" className={orderActionClass}>
-              <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Download aria-hidden="true" className="size-5" /></span>
-              {label}
-            </a>
+            <DownloadPhotosButton key={`${key}-${order.id}`} orderId={order.id} label={label} />
           );
           if (order.completed_at) {
             const Icon = key === "complete" ? LockKeyhole
