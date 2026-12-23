@@ -8,7 +8,7 @@ export { accessTokenCookie };
 
 export async function fetchBackend(path: string, init?: RequestInit) {
   const outgoing = new Headers(init?.headers);
-  if (/^\/(items|production-orders|audit-logs|settings\/network)(?:[/?]|$)/.test(path)) {
+  if (/^\/(items|production-orders|audit-logs|settings\/network|connection-history\/presence)(?:[/?]|$)/.test(path)) {
     const header = process.env.EBR_PEER_HEADER;
     const chain = header && (await headers()).get(header);
     outgoing.set("X-Forwarded-For", chain || "unknown");

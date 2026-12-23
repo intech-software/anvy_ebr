@@ -36,7 +36,6 @@ export async function POST(request: Request) {
     headers: {
       "Content-Type": "application/json",
       "User-Agent": request.headers.get("user-agent") ?? "",
-      "X-Forwarded-For": request.headers.get("x-forwarded-for") ?? "",
     },
     body,
   });

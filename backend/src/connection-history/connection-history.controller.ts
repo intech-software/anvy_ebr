@@ -22,6 +22,7 @@ import {
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
+import { clientIp } from '../access-control/network';
 import {
   ConnectionHistoryService,
   connectionStatuses,
@@ -105,7 +106,7 @@ export class ConnectionHistoryController {
     const saved = await this.history.record(
       identity,
       event.data,
-      request.ip,
+      clientIp(request)?.replace(/^::ffff:(?=\d+\.)/i, ''),
       request.get('user-agent'),
     );
     if (!saved) throw new ConflictException('Connection needs a new handshake');

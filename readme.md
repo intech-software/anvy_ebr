@@ -90,7 +90,7 @@ Khi triển khai, đặt `ABOUT_API_REFERENCE_URL` trong môi trường frontend
 
 Lịch sử ghi nhận từng tab trong khu vực sau đăng nhập. Tab gửi tín hiệu mỗi 20 giây. Phiên ngắt kết nối được nối lại trong 90 giây, hoặc tối đa 120 giây kể từ tín hiệu cuối nếu backend chưa nhận được sự kiện ngắt. Thời lượng phiên tính từ lần mở đến mốc kết nối cuối hoặc lúc đăng xuất, tùy trạng thái.
 
-Tài khoản xem lịch sử của mình. Quyền `users.list` mở rộng phạm vi sang toàn bộ người dùng. Khi triển khai qua reverse proxy, cấu hình `TRUST_PROXY` theo chuỗi proxy tin cậy để backend nhận đúng IP thiết bị.
+Tài khoản xem lịch sử của mình. Quyền `users.list` mở rộng phạm vi sang toàn bộ người dùng. Lịch sử lưu IP gần nhất của phiên theo cùng cấu hình `TRUSTED_PROXY_CIDRS` với mục giới hạn mạng. Nếu có thêm reverse proxy cùng máy phía trước Next.js, khai báo địa chỉ kết nối của proxy đó (ví dụ `127.0.0.1,::1`) và bảo đảm proxy ngoài cùng ghi đè `X-Forwarded-For` bằng IP máy khách. Chỉ khai báo các proxy do bạn kiểm soát.
 
 ### Giới hạn truy cập theo IP
 

@@ -93,6 +93,7 @@ export class ConnectionHistoryService {
             where: { id: active.id, active_key: activeKey },
             data: {
               last_seen_at: now,
+              ip_address: ip?.slice(0, 45),
               disconnected_at: null,
               connection_key: event.connection,
               connection_count: reconnect ? { increment: 1 } : undefined,
