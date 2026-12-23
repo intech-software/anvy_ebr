@@ -11,6 +11,17 @@ export type SettingsFormState =
 
 const createdUserSchema = z.object({ initialPassword: z.string().min(1) });
 
+export async function changeNetwork(data: Record<string, unknown>) {
+  const response = await fetchSettings("/network", data, "PUT");
+  if (response?.ok) {
+    refresh();
+    return null;
+  }
+  const error = await response?.json().catch(() => null);
+  if (response?.status === 403) return "Bạn cần quyền quản lý phân quyền người dùng.";
+  return typeof error?.message === "string" ? error.message as string : "Không thể lưu cài đặt IP. Vui lòng thử lại.";
+}
+
 export async function addRole(data: FormData): Promise<SettingsFormState> {
   return saveRole(data);
 }

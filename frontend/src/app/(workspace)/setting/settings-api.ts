@@ -51,6 +51,7 @@ export const settingsRolesSchema = z.object({
 export type SettingsRolesData = z.infer<typeof settingsRolesSchema>;
 
 type SettingsPath =
+  | "/network"
   | "" | "/users" | "/departments" | "/roles"
   | `/users?${string}`
   | `/users/${number}`

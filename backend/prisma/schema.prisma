@@ -33,6 +33,7 @@ model AuditLogs {
 }
 
 model Users {
+  ipRestricted Boolean @default(false) @map("ip_restricted")
   id            Int         @id @default(autoincrement())
   username      String      @unique
   password      String
@@ -56,6 +57,14 @@ model Users {
 
   @@index([department], map: "users_department_fkey")
   @@map("users")
+}
+
+model NetworkRange {
+  id   Int    @id @default(autoincrement())
+  name String @db.VarChar(191)
+  cidr String @unique @db.VarChar(64)
+
+  @@map("network_ranges")
 }
 
 model Departments {

@@ -7,6 +7,7 @@ import {
   type SettingsData, type SettingsRolesData, type SettingsUsersData,
 } from "./settings-api";
 import { UsersPanel } from "./users-panel";
+import { NetworkPanel } from "./network-panel";
 
 export default async function SettingsPage({
   searchParams,
@@ -15,6 +16,11 @@ export default async function SettingsPage({
 }) {
   const { section, user, role, department, q } = await searchParams;
   const active = resolveSettingsSection(section).key;
+  if (active === "network") {
+    const result = await fetchSettings("/network");
+    if (!result?.ok) return <p className="p-5" role="alert">{result?.status === 403 ? "Bạn cần quyền quản lý phân quyền người dùng để cài đặt IP truy cập." : "Không thể tải danh sách IP truy cập."}</p>;
+    return <NetworkPanel data={await result.json()} />;
+  }
   const selectedDepartment = typeof department === "string" ? department : undefined;
   const departmentUsersPath = active === "departments" && selectedDepartment
     ? `/users?${new URLSearchParams({ department: selectedDepartment })}` as const

@@ -1,9 +1,10 @@
-import { Building2, ShieldCheck, UsersRound } from "lucide-react";
+import { Building2, Network, ShieldCheck, UsersRound } from "lucide-react";
 
 export const settingsSections = [
   { key: "users", name: "Người dùng", icon: UsersRound, href: "/setting?section=users" },
   { key: "departments", name: "Phòng ban", icon: Building2, href: "/setting?section=departments" },
   { key: "roles", name: "Vai trò", icon: ShieldCheck, href: "/setting?section=roles" },
+  { key: "network", name: "IP truy cập", icon: Network, href: "/setting?section=network" },
 ] as const;
 
 export function resolveSettingsSection(section: string | string[] | null | undefined) {

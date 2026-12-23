@@ -55,6 +55,9 @@ export default async function ItemsPage({
       ? `/${selectedId}/mixing-activity-templates`
       : `/${selectedId}/mixing-activity-templates/${templateId}`),
   ]);
+  if (listResponse?.status === 403 && (await listResponse.json().catch(() => null))?.code === "IP_ACCESS_DENIED") {
+    return <p role="alert" className="p-5">IP hiện tại chưa được phép truy cập mã hàng. Vui lòng kết nối mạng được phép.</p>;
+  }
   const list = itemListSchema.safeParse(
     listResponse?.ok ? await listResponse.json().catch(() => null) : null,
   );

@@ -90,6 +90,9 @@ export default async function Home({
       : fetchProductionOrders(recordId === undefined ? mixingRecordsPath(selectedId) : `${mixingRecordsPath(selectedId)}/${recordId}`),
     fetchProductionOrders("/material-permissions"),
   ]);
+  if (response?.status === 403 && (await response.json().catch(() => null))?.code === "IP_ACCESS_DENIED") {
+    return <p role="alert" className="p-5">IP hiện tại chưa được phép truy cập lệnh sản xuất. Vui lòng kết nối mạng được phép.</p>;
+  }
   const result = productionOrderListSchema.safeParse(response?.ok ? await response.json().catch(() => null) : null);
   const data = result.data;
   const selected = productionOrderSchema.safeParse(detailResponse?.ok ? await detailResponse.json().catch(() => null) : null).data;

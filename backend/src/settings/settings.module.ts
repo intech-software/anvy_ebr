@@ -4,10 +4,11 @@ import { AuthModule } from '../auth/auth.module';
 import { RoleScopeSettingsService } from './role-scope-settings.service';
 import { SettingsController } from './settings.controller';
 import { SettingsService } from './settings.service';
+import { NetworkController } from './network.controller';
 
 @Module({
   imports: [AuthModule, AccessControlModule],
-  controllers: [SettingsController],
+  controllers: [SettingsController, NetworkController],
   providers: [SettingsService, RoleScopeSettingsService],
 })
 export class SettingsModule {}

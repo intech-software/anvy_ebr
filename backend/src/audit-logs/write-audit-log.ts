@@ -11,6 +11,7 @@ export async function writeAuditLog(
       | 'mixing_activity_template_stages'
       | 'mixing_activity_template_stage_steps'
       | 'users'
+      | 'network_ranges'
       | 'departments'
       | 'roles'
       | 'production_orders'

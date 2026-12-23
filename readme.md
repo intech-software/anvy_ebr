@@ -92,6 +92,12 @@ Lịch sử ghi nhận từng tab trong khu vực sau đăng nhập. Tab gửi t
 
 Tài khoản xem lịch sử của mình. Quyền `users.list` mở rộng phạm vi sang toàn bộ người dùng. Khi triển khai qua reverse proxy, cấu hình `TRUST_PROXY` theo chuỗi proxy tin cậy để backend nhận đúng IP thiết bị.
 
+### Giới hạn truy cập theo IP
+
+Tài khoản có quyền `users.permissions.manage` vào **Cài đặt → IP truy cập** để thêm IPv4, IPv6 hoặc CIDR và bật **Giới hạn IP** cho từng người dùng. Mặc định tài khoản được truy cập từ mọi mạng theo quyền hiện có. Khi bật giới hạn, Mã hàng và Lệnh sản xuất chỉ nhận yêu cầu từ mạng đã khai báo. Danh sách trống sẽ chặn toàn bộ yêu cầu của tài khoản bị giới hạn ở hai mục này.
+
+Next.js ghi nhận IP kết nối và chuyển chuỗi địa chỉ đến backend. Backend mặc định tin cậy kết nối trực tiếp từ Next.js qua loopback. Nếu dùng reverse proxy hoặc chạy Next.js trên máy khác, đặt `TRUSTED_PROXY_CIDRS` trong `backend/.env` thành danh sách IP hoặc CIDR của các máy proxy tin cậy, phân cách bằng dấu phẩy. Proxy ngoài cùng phải ghi đè `X-Forwarded-For` bằng IP máy khách, các proxy sau nối thêm địa chỉ kết nối. Khởi động lại dịch vụ rồi đối chiếu **IP hiện tại** với địa chỉ thực tế trước khi bật giới hạn.
+
 ## Cài đặt
 
 Mọi tài khoản đã đăng nhập có thể mở **Cài đặt** trong menu tài khoản. Các thao tác trên danh sách người dùng áp dụng quyền của tài khoản.
