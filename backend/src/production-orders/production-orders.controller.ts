@@ -140,7 +140,8 @@ export class ProductionOrdersController {
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiOperation({
-    summary: 'Xuất thông tin lô và ảnh cân nguyên liệu dưới dạng PDF',
+    summary:
+      'Xuất thông tin lô và ảnh theo các tính năng được bật của lệnh sản xuất dưới dạng PDF',
   })
   @ApiProduces('application/pdf')
   async exportWeighingReport(

@@ -344,7 +344,7 @@ function OrderDetail({ order, materialsHref, mixingHref }: { order: ProductionOr
             </Link>
           );
           if (key === "download") return (
-            <a key={key} href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh cân" className={orderActionClass}>
+            <a key={key} href={`/api/production-orders/${order.id}/weighing-report`} download title="Xuất PDF ảnh của các mục được bật trong lệnh sản xuất" className={orderActionClass}>
               <span className="grid size-10 place-items-center rounded-full bg-blue-500 text-white"><Download aria-hidden="true" className="size-5" /></span>
               {label}
             </a>

@@ -9,11 +9,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(10 * 60_000)]),
   });
   if (!response?.ok || !response.body) {
-    return new Response("Không thể xuất PDF ảnh cân.", { status: response?.status ?? 503 });
+    return new Response("Không thể xuất PDF ảnh sản xuất.", { status: response?.status ?? 503 });
   }
   const headers = new Headers({
     "Content-Type": "application/pdf",
-    "Content-Disposition": response.headers.get("Content-Disposition") ?? 'attachment; filename="anh-can.pdf"',
+    "Content-Disposition": response.headers.get("Content-Disposition") ?? 'attachment; filename="anh-san-xuat.pdf"',
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
   });
