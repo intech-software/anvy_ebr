@@ -6,3 +6,4 @@ CREATE TABLE item_feature_configs (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE production_orders ADD COLUMN feature_config_snapshot JSON NULL;
+  v
